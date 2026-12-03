@@ -1,8 +1,32 @@
+# Virtual environments
 .venv/
+.venv-1/
+venv/
+env/
+
+# Python caches and artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Environment and secrets
 .env
 .env.*
+!.env.example
+
+# Editor and OS metadata
 .vscode/
+.idea/
+.DS_Store
+**/.DS_Store
+
+# Logs and transient outputs
 *.log
 evaluation/results.csv
+evaluation/live_dataset.csv
+evaluation/live_gateway_results.csv
