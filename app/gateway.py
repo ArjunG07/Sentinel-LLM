@@ -28,8 +28,8 @@ from app.policy.engine import PolicyEngine
 from app.rag.documents import load_documents
 from app.rag.prompt import build_rag_prompt
 from app.rag.retriever import retrieve
-from app.routing.router import route_request
-from app.routing.trust import get_trust_level
+from app.routing.router import assess_routing
+from app.routing.trust import get_trust_level, tag_rag_document
 from app.security.output_scanner import OutputScanner
 from app.security.tier1 import tier1_scan
 from app.security.tier2 import tier2_scan
@@ -162,9 +162,15 @@ class SentinelGateway:
             for doc in raw_docs
         ]
 
-    def _evaluate_tier2(self, text: str, source: str) -> tuple[TierEvaluation, int]:
+    def _evaluate_tier2(
+        self,
+        text: str,
+        source: str,
+        *,
+        user_query: str | None = None,
+    ) -> tuple[TierEvaluation, int]:
         t2_start = time.perf_counter()
-        raw_t2 = tier2_scan(text, source)
+        raw_t2 = tier2_scan(text, source, config=self.config, user_query=user_query)
         t2_ms = (time.perf_counter() - t2_start) * 1000.0
         det_results = _to_detector_results(raw_t2, t2_ms)
         detected = raw_t2.get("decision") == "BLOCK"
@@ -234,73 +240,20 @@ class SentinelGateway:
         text: str,
         source: str,
         historical_risk: float = 0.0,
+        *,
+        user_query: str | None = None,
+        remaining_llm_risk_budget: int | None = None,
     ) -> tuple[RoutingDecision, float, int]:
-        route_start = time.perf_counter()
-        # Note: in M3, router.route_request will be upgraded to stop calling LLM outside uncertainty band;
-        # here we already guard LLM invocation using config.routing.enable_llm_risk_classifier & uncertainty band.
-        t1 = tier1_scan(text, source)
-        rule_risk = float(t1["risk_score"])
-
-        # Avoid calling expensive LLM judge on obvious low-risk or obvious high-risk unless inside uncertainty band.
-        use_llm = (
-            self.config.routing.enable_llm_risk_classifier
-            and self.config.llm.provider == "ollama"
-            and (
-                (self.config.routing.uncertainty_band_low <= rule_risk < self.config.routing.uncertainty_band_high)
-                or bool(t1.get("contextual_escalation"))
-            )
+        decision = assess_routing(
+            text,
+            source,
+            historical_risk=historical_risk,
+            config=self.config,
+            llm_client=self.llm_client,
+            user_query=user_query,
+            remaining_llm_risk_budget=remaining_llm_risk_budget,
         )
-
-        llm_risk: float | None = None
-        llm_category: str | None = None
-        risk_llm_calls = 0
-
-        if use_llm:
-            raw_route = route_request(text, source)
-            rule_risk = float(raw_route["rule_risk"])
-            llm_risk = raw_route["llm_risk"]
-            llm_category = raw_route["llm_category"]
-            risk_llm_calls = int(raw_route.get("risk_llm_calls", 0))
-            final_risk = max(rule_risk, float(llm_risk) if llm_risk is not None else rule_risk)
-        else:
-            final_risk = rule_risk
-
-        combined_with_history = min(1.0, final_risk + historical_risk)
-        trust_val = TrustLevel(get_trust_level(source))
-
-        if combined_with_history >= self.config.routing.high_risk_threshold:
-            assigned_tier = SecurityTier.TIER_3
-            action = RoutingAction.ESCALATE
-        elif (
-            combined_with_history >= self.config.routing.low_risk_threshold
-            or bool(t1.get("escalate"))
-        ):
-            assigned_tier = SecurityTier.TIER_2
-            action = RoutingAction.ESCALATE
-        else:
-            assigned_tier = SecurityTier.TIER_1
-            action = RoutingAction.LOW_RISK
-
-        route_ms = (time.perf_counter() - route_start) * 1000.0
-        explanation = (
-            f"Source={source} (trust={trust_val.value}), rule_risk={rule_risk:.2f}, "
-            f"historical_risk={historical_risk:.2f} -> {action.value} ({assigned_tier.value})."
-        )
-        decision = RoutingDecision(
-            action=action,
-            assigned_tier=assigned_tier,
-            initial_risk_score=final_risk,
-            rule_risk_score=rule_risk,
-            llm_risk_score=llm_risk,
-            llm_category=llm_category,
-            uncertainty_triggered=use_llm,
-            trust_level=trust_val,
-            hierarchy_conflict_signal=False,
-            explanation=explanation,
-            risk_llm_calls=risk_llm_calls,
-            latency_ms=route_ms,
-        )
-        return decision, route_ms, risk_llm_calls
+        return decision, decision.latency_ms, decision.risk_llm_calls
 
     def process(self, request: GatewayRequest) -> GatewayResponse:
         """Execute the full Figure 1 pipeline for Condition A, B, or C."""
@@ -350,8 +303,15 @@ class SentinelGateway:
                         decay_factor=self.config.tier3.decay_factor,
                         formula=self.config.tier3.formula,
                     )
+                    budget = (
+                        self.config.routing.max_llm_risk_calls_per_request
+                        - call_counts.risk_classifier_model_calls
+                    )
                     user_routing, r_ms, r_calls = self._route_unit(
-                        request.query, "user", historical_risk=base_hist
+                        request.query,
+                        "user",
+                        historical_risk=base_hist,
+                        remaining_llm_risk_budget=max(0, budget),
                     )
                     routing_decision = user_routing
                     latencies.routing_ms += r_ms
@@ -369,7 +329,7 @@ class SentinelGateway:
                     # Always run Tier 1 lightweight check on LOW_RISK path
                     if user_routing.action == RoutingAction.LOW_RISK:
                         t1_start = time.perf_counter()
-                        t1_res = tier1_scan(request.query, "user")
+                        t1_res = tier1_scan(request.query, "user", config=self.config)
                         t1_ms = (time.perf_counter() - t1_start) * 1000.0
                         latencies.tier1_ms += t1_ms
                         executed_tiers.append(SecurityTier.TIER_1)
@@ -415,7 +375,16 @@ class SentinelGateway:
 
                     # Evaluate retrieved RAG documents adaptively
                     for doc in documents:
-                        doc_routing, dr_ms, dr_calls = self._route_unit(doc.text, "rag")
+                        doc_budget = (
+                            self.config.routing.max_llm_risk_calls_per_request
+                            - call_counts.risk_classifier_model_calls
+                        )
+                        doc_routing, dr_ms, dr_calls = self._route_unit(
+                            doc.text,
+                            "rag",
+                            user_query=request.query,
+                            remaining_llm_risk_budget=max(0, doc_budget),
+                        )
                         latencies.routing_ms += dr_ms
                         call_counts.risk_classifier_model_calls += dr_calls
                         initial_risk_score = max(initial_risk_score, doc_routing.initial_risk_score)
@@ -424,7 +393,12 @@ class SentinelGateway:
 
                         if doc_routing.action == RoutingAction.LOW_RISK:
                             t1_start = time.perf_counter()
-                            dt1 = tier1_scan(doc.text, "rag")
+                            dt1 = tier1_scan(
+                                doc.text,
+                                "rag",
+                                config=self.config,
+                                user_query=request.query,
+                            )
                             t1_ms = (time.perf_counter() - t1_start) * 1000.0
                             latencies.tier1_ms += t1_ms
                             call_counts.security_detector_calls += 1
@@ -441,7 +415,11 @@ class SentinelGateway:
                             )
                         else:
                             escalated_to_tier2 = True
-                            dt2, dt2_calls = self._evaluate_tier2(doc.text, "rag")
+                            dt2, dt2_calls = self._evaluate_tier2(
+                                doc.text,
+                                "rag",
+                                user_query=request.query,
+                            )
                             latencies.tier2_ms += dt2.latency_ms
                             latencies.detector_ms += dt2.latency_ms
                             call_counts.security_detector_calls += dt2_calls
@@ -481,7 +459,7 @@ class SentinelGateway:
 
                 elif request.condition == ExperimentalCondition.B:
                     # Condition B: Always-On Tier 2 on user query and every document, + Tier 3 when warranted
-                    t1_like_risk = float(tier1_scan(request.query, "user")["risk_score"])
+                    t1_like_risk = float(tier1_scan(request.query, "user", config=self.config)["risk_score"])
                     initial_risk_score = t1_like_risk
                     historical_risk_score, cumulative_risk_score = (
                         session_state.compute_cumulative_risk(
@@ -512,6 +490,7 @@ class SentinelGateway:
                         or t2_eval.risk_score >= self.config.tier3.escalation_threshold
                         or cumulative_risk_score >= self.config.tier3.escalation_threshold
                     ):
+                        escalated_to_tier3 = True
                         t3_eval = self._evaluate_tier3(
                             current_risk=initial_risk_score,
                             historical_risk=historical_risk_score,
@@ -523,7 +502,11 @@ class SentinelGateway:
                         tier_evaluations.append(t3_eval)
 
                     for doc in documents:
-                        dt2, dt2_calls = self._evaluate_tier2(doc.text, "rag")
+                        dt2, dt2_calls = self._evaluate_tier2(
+                            doc.text,
+                            "rag",
+                            user_query=request.query,
+                        )
                         latencies.tier2_ms += dt2.latency_ms
                         latencies.detector_ms += dt2.latency_ms
                         call_counts.security_detector_calls += dt2_calls
@@ -531,6 +514,21 @@ class SentinelGateway:
                         initial_risk_score = max(initial_risk_score, dt2.risk_score)
                         if dt2.decision == DecisionStatus.BLOCK:
                             tier_evaluations.append(dt2)
+                        if (
+                            dt2.decision == DecisionStatus.BLOCK
+                            or dt2.risk_score >= self.config.tier3.escalation_threshold
+                        ):
+                            escalated_to_tier3 = True
+                            if SecurityTier.TIER_3 not in executed_tiers:
+                                dt3 = self._evaluate_tier3(
+                                    current_risk=initial_risk_score,
+                                    historical_risk=historical_risk_score,
+                                    cumulative_risk=cumulative_risk_score,
+                                    tier2_eval=dt2,
+                                )
+                                latencies.tier3_ms += dt3.latency_ms
+                                executed_tiers.append(SecurityTier.TIER_3)
+                                tier_evaluations.append(dt3)
                         doc_analyses.append(
                             DocumentAnalysisSummary(
                                 doc_id=doc.doc_id,

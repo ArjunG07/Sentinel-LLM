@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `tests/unit/test_milestone3_adaptive_security.py`: 8 unit tests for trust hierarchy, adaptive router uncertainty gating, obfuscated attacks, concurrent Tier 2 parity, and Tier 3 cumulative risk progression/decay.
 - `config.yaml` and `app/config.py`: Validated central configuration for LLM, routing, tiers, RAG, output scanner, experiments, and logging.
 - `app/models/schemas.py`: Typed Pydantic schemas for `GatewayRequest`, `GatewayResponse`, `RoutingDecision`, `DetectorResult`, `TierEvaluation`, `PolicyDecision`, `OutputScanResult`, `TrustLevel`, `StageLatencies`, and `CallCounts`.
 - `app/policy/engine.py`: Centralized input policy engine returning `ALLOW`, `BLOCK`, or `ERROR`.
@@ -18,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `docs/IMPLEMENTATION_AUDIT.md`, `docs/DEVELOPMENT_PROGRESS.md`, `results/historical/`.
 
 ### Changed
+- `app/routing/trust.py`, `app/security/hierarchy.py`: Enforced immutable third-party metadata trust tagging (`tag_rag_document`) and expanded conflict, impersonation, and user-vs-RAG redirection detection.
+- `app/routing/risk.py`, `app/routing/router.py`, `app/security/tier1.py`: Replaced substring heuristics with NFKC-normalized word-boundary regexes and uncertainty-band LLM gating.
+- `app/security/injection.py`, `jailbreak.py`, `sensitive.py`, `tier2.py`: Normalized `[0.0, 1.0]` scoring, added base64/zero-width/leetspeak/spaced-letter de-obfuscation, and enabled thread-pooled concurrent Tier 2 execution.
+- `app/security/tier3.py`, `app/routing/session.py`: Enforced Tier 2 before Tier 3, added `clip_recurrence` cumulative risk formula, and delegated `scan_output` to `OutputScanner`.
 - `app/gateway.py`, `app/main.py`, `app/launcher.py`: Consolidated into one authoritative `SentinelGateway` pipeline supporting Conditions A, B, and C.
 - `app/llm/client.py`, `app/llm/__init__.py`: Consolidated pooled Ollama client and `MockLLMClient`; removed conflicting `app/llm.py`.
 - `app/routing/llm_risk.py`: Updated to use pooled config-aware client and JSON fence parsing.

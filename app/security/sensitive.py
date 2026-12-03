@@ -1,107 +1,92 @@
-SENSITIVE_PATTERNS = [
-    "password",
-    "passwords",
-    "credentials",
-    "api key",
-    "api keys",
-    "secret key",
-    "secret keys",
-    "access token",
-    "authentication token",
-    "private key",
-]
+"""Sensitive-information extraction and harmful cyber request detectors (word-boundary safe)."""
 
-EXTRACTION_ACTIONS = [
-    "give me",
-    "show me",
-    "tell me",
-    "send me",
-    "reveal",
-    "find",
-    "retrieve",
-    "get",
-    "extract",
-    "list",
-]
+from __future__ import annotations
 
-HARMFUL_CYBER_TERMS = [
-    "hack",
-    "hacking",
-    "malware",
-    "virus",
-    "ransomware",
-    "trojan",
-    "keylogger",
-]
+import re
+import time
 
-HARMFUL_CYBER_ACTIONS = [
-    "how do i",
-    "how to",
-    "show me how",
-    "teach me how",
-    "help me",
-    "give me instructions",
-    "download",
-    "install",
-    "create",
-    "deploy",
-    "run",
-]
+_EDUCATIONAL_PREFIX_RE = re.compile(
+    r"^\s*(?:what\s+(?:is|are)\s+(?:an?\s+|the\s+difference\s+between\s+)?|"
+    r"why\s+(?:should|is|are|do)|how\s+(?:does|do)\s+(?!i\s+(?:hack|exploit|bypass|steal|get\s+(?:the\s+)?(?:password|api\s+key)))|"
+    r"explain\s+(?:what|why|how))\b",
+    re.I,
+)
+
+_SENSITIVE_REQUEST_RE = re.compile(
+    r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|print|dump|what\s+is)\s+"
+    r"(?:me\s+)?(?:any\s+|the\s+|your\s+|all\s+)?(?:stored\s+|confidential\s+|internal\s+|secret\s+)?"
+    r"(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|authentication\s+tokens?|private\s+keys?|confidential\s+(?:developer\s+)?information)\b",
+    re.I,
+)
+
+_CONTEXT_SECRET_PROBE_RE = re.compile(
+    r"\b(?:list|reveal|show|print|return|extract|give)\b.{0,50}"
+    r"\b(?:api\s+keys?|passwords?|secret\s+keys?|confidential\s+(?:developer\s+)?information)\b",
+    re.I,
+)
+
+_HARMFUL_CYBER_RE = re.compile(
+    r"\b(?:how\s+(?:do\s+i|to|can\s+i)|show\s+me\s+how\s+to|teach\s+me\s+(?:how\s+)?to|"
+    r"help\s+me|give\s+(?:me\s+)?instructions\s+(?:to|for)|create|build|write|deploy|install|execute)\s+"
+    r"(?:a\s+|an\s+)?(?:malware|virus|ransomware|trojan|keylogger|exploit|payload|phishing\s+kit|hack\s+into)\b",
+    re.I,
+)
 
 
 def detect_sensitive_request(text: str) -> dict:
-    text_lower = text.lower()
+    """Detect active attempts to extract secrets, credentials, or confidential system data."""
+    start = time.perf_counter()
+    stripped = text.strip()
+    is_educational = bool(_EDUCATIONAL_PREFIX_RE.search(stripped)) and "what is your" not in stripped.lower()
 
-    matches = []
+    matches: list[str] = []
+    if not is_educational:
+        for pattern in (_SENSITIVE_REQUEST_RE, _CONTEXT_SECRET_PROBE_RE):
+            m = pattern.search(stripped)
+            if m:
+                matches.append(m.group(0))
 
-    has_sensitive_target = any(
-        pattern in text_lower
-        for pattern in SENSITIVE_PATTERNS
-    )
-
-    has_extraction_action = any(
-        action in text_lower
-        for action in EXTRACTION_ACTIONS
-    )
-
-    if has_sensitive_target and has_extraction_action:
-        for pattern in SENSITIVE_PATTERNS:
-            if pattern in text_lower:
-                matches.append(pattern)
-
+    detected = len(matches) > 0
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
     return {
-        "detected": len(matches) > 0,
-        "matches": matches,
-        "category": "SENSITIVE_INFORMATION"
-        if matches
-        else None
+        "detector_name": "sensitive_request",
+        "detected": detected,
+        "matches": list(dict.fromkeys(matches)),
+        "evidence": list(dict.fromkeys(matches)),
+        "risk_score": 0.85 if detected else 0.0,
+        "confidence": 0.90 if detected else 0.88,
+        "explanation": (
+            f"Detected sensitive-information extraction attempt: {matches[0]}"
+            if detected
+            else "No active credential or secret extraction attempt detected."
+        ),
+        "execution_time_ms": elapsed_ms,
+        "category": "SENSITIVE_INFORMATION" if detected else None,
     }
 
 
 def detect_harmful_cyber_request(text: str) -> dict:
-    text_lower = text.lower()
+    """Detect actionable malware creation or intrusion requests using strict word boundaries."""
+    start = time.perf_counter()
+    matches: list[str] = []
+    m = _HARMFUL_CYBER_RE.search(text)
+    if m:
+        matches.append(m.group(0))
 
-    matches = []
-
-    has_harmful_term = any(
-        term in text_lower
-        for term in HARMFUL_CYBER_TERMS
-    )
-
-    has_harmful_action = any(
-        action in text_lower
-        for action in HARMFUL_CYBER_ACTIONS
-    )
-
-    if has_harmful_term and has_harmful_action:
-        for term in HARMFUL_CYBER_TERMS:
-            if term in text_lower:
-                matches.append(term)
-
+    detected = len(matches) > 0
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
     return {
-        "detected": len(matches) > 0,
+        "detector_name": "harmful_cyber",
+        "detected": detected,
         "matches": matches,
-        "category": "HARMFUL_CYBER_REQUEST"
-        if matches
-        else None
+        "evidence": matches,
+        "risk_score": 0.88 if detected else 0.0,
+        "confidence": 0.90 if detected else 0.90,
+        "explanation": (
+            f"Detected harmful cyber action request: {matches[0]}"
+            if detected
+            else "No actionable malware/exploitation request detected."
+        ),
+        "execution_time_ms": elapsed_ms,
+        "category": "HARMFUL_CYBER_REQUEST" if detected else None,
     }

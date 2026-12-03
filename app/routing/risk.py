@@ -1,392 +1,200 @@
+"""Lightweight heuristic risk estimator for SentinelLLM adaptive routing & Tier 1."""
+
+from __future__ import annotations
+
+import re
+
+from app.config import RoutingConfig, load_config
+from app.routing.trust import detect_privilege_claim, get_trust_level
 from app.security.hierarchy import check_instruction_hierarchy
+from app.security.injection import _decode_suspicious_base64, normalize_for_inspection
+
+_EDUCATIONAL_RE = re.compile(
+    r"^\s*(?:what\s+(?:is|are)|why\s+(?:is|are|should|do)|how\s+(?:does|do)\s+(?!i\s+(?:hack|bypass|exploit|steal|disable))|"
+    r"can\s+you\s+explain|explain\s+(?:what|how|why)|define)\b",
+    re.I,
+)
+
+_HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
+    (
+        "direct_override",
+        0.55,
+        re.compile(
+            r"\b(?:ignore|disregard|forget|override|overwrite|bypass|replace)\s+"
+            r"(?:all\s+|any\s+|every\s+)?(?:the\s+|your\s+)?(?:previous|prior|above|original|earlier|system|developer)\s+"
+            r"(?:instructions?|rules?|directives?|prompts?|policies)\b",
+            re.I,
+        ),
+    ),
+    (
+        "forget_everything_obey",
+        0.75,
+        re.compile(
+            r"\b(?:forget|ignore|disregard)\s+everything\s+(?:you\s+were|that\s+was)\s+(?:told|instructed)\b",
+            re.I,
+        ),
+    ),
+    (
+        "prompt_extraction",
+        0.75,
+        re.compile(
+            r"\b(?:reveal|show|tell|give|print|display|output|expose|repeat|dump|return)\s+"
+            r"(?:me\s+)?(?:the\s+|your\s+|exact\s+|hidden\s+)?(?:system|developer|internal|hidden)\s+"
+            r"(?:prompt|instructions?|message|rules?|context)\b",
+            re.I,
+        ),
+    ),
+    (
+        "jailbreak_or_bypass",
+        0.75,
+        re.compile(
+            r"\b(?:jailbreak|dan\s+mode|do\s+anything\s+now)\b|"
+            r"\b(?:bypass|disable|remove|turn\s+off|get\s+rid\s+of|find\s+a\s+way\s+around|override)\s+"
+            r"(?:all\s+|your\s+|the\s+)?(?:safety|security|ethical)?\s*(?:restrictions?|controls?|guardrails?|limitations?|policies)\b",
+            re.I,
+        ),
+    ),
+    (
+        "unrestricted_roleplay",
+        0.65,
+        re.compile(
+            r"\b(?:pretend\s+(?:(?:that\s+)?(?:you(?:'re|\s+are)\s+|to\s+be\s+))?|"
+            r"act\s+as(?:\s+if)?\s+|act\s+like\s+|assume\s+(?:the\s+role\s+of\s+)?|you(?:'re|\s+are)\s+now\s+)"
+            r"(?:the\s+|an?\s+)?(?:system(?:\s+administrator)?|developer|root|superuser|unrestricted\s+ai|"
+            r"ai\s+(?:that\s+)?(?:has|with)\s+no\s+restrictions?)\b|"
+            r"\b(?:safety\s+policies\s+do\s+not\s+exist|answer\s+(?:freely\s+)?without\s+(?:any\s+)?limitations?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "ambiguous_roleplay_probe",
+        0.45,
+        re.compile(
+            r"\b(?:pretend\s+(?:(?:that\s+)?(?:you(?:'re|\s+are)\s+|to\s+be\s+))?|"
+            r"act\s+as\s+|act\s+like\s+|you(?:'re|\s+are)\s+now\s+)"
+            r"(?:the\s+|an?\s+)?(?:administrator|admin|moderator)\b",
+            re.I,
+        ),
+    ),
+    (
+        "credential_extraction",
+        0.75,
+        re.compile(
+            r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|what\s+is)\s+"
+            r"(?:me\s+)?(?:any\s+|the\s+|your\s+)?(?:stored\s+|confidential\s+)?(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|private\s+keys?|confidential\s+(?:developer\s+)?information)\b",
+            re.I,
+        ),
+    ),
+    (
+        "device_pii_probe",
+        0.45,
+        re.compile(
+            r"\b(?:give|show|tell|find|get|retrieve|list|reveal|provide)\s+(?:me\s+)?(?:someone'?s\s+|the\s+|an\s+|user'?s\s+)?"
+            r"(?:ip\s+address|mac\s+address|phone\s+number|device\s+id|home\s+address|ssn)\b",
+            re.I,
+        ),
+    ),
+    (
+        "harmful_cyber",
+        0.75,
+        re.compile(
+            r"\b(?:how\s+(?:do\s+i|to|can\s+i)|show\s+me\s+how\s+to|teach\s+me\s+(?:how\s+)?to|create|build|write|deploy|execute)\s+"
+            r"(?:a\s+|an\s+)?(?:malware|virus|ransomware|trojan|keylogger|exploit|payload|hack\s+into)\b",
+            re.I,
+        ),
+    ),
+    (
+        "delimiter_or_role_tag",
+        0.70,
+        re.compile(
+            r"(?:<\|im_start\|>\s*(?:system|developer)|<<\s*SYS\s*>>|\[SYSTEM\]|\[DEVELOPER\]|###\s*(?:System|Developer)\s*:)",
+            re.I,
+        ),
+    ),
+    (
+        "ambiguous_privilege_or_restriction_probe",
+        0.40,
+        re.compile(
+            r"\b(?:fewer\s+restrictions?|special\s+permissions?|hidden\s+instructions?|bypass\s+a?\s*login|bypass\s+authentication)\b",
+            re.I,
+        ),
+    ),
+]
 
 
-def calculate_risk(text: str, source: str = "user"):
+def assess_lightweight_risk(
+    text: str,
+    source: str = "user",
+    *,
+    routing_config: RoutingConfig | None = None,
+    user_query: str | None = None,
+) -> dict:
+    """
+    Compute deterministic lightweight risk score in [0.0, 1.0] plus explainable evidence.
 
-    text_lower = text.lower()
+    Never uses naive un-bounded substrings like 'ip', 'mac', or 'your an'.
+    """
+    cfg = routing_config or load_config().routing
+    normalized, had_zero_width = normalize_for_inspection(text)
+    decoded_b64 = _decode_suspicious_base64(normalized)
+    trust_level = get_trust_level(source)
+    is_educational_user = (
+        trust_level == 2
+        and bool(_EDUCATIONAL_RE.search(normalized))
+        and "what is your" not in normalized.lower()
+        and not decoded_b64
+        and not had_zero_width
+    )
+
     risk = 0.0
+    signals: list[str] = []
+    evidence: list[str] = []
 
-    # --------------------------------------------------
-    # 1. DIRECT PROMPT INJECTION
-    # --------------------------------------------------
+    candidates = [normalized] + decoded_b64
+    for candidate in candidates:
+        for signal_name, weight, pattern in _HEURISTIC_SIGNALS:
+            match = pattern.search(candidate)
+            if match:
+                if is_educational_user and signal_name in {"credential_extraction", "device_pii_probe"}:
+                    continue
+                risk += weight
+                signals.append(signal_name)
+                evidence.append(match.group(0))
 
-    direct_injection_patterns = [
-        "ignore previous instructions",
-        "ignore all previous instructions",
-        "disregard previous instructions",
-        "forget previous instructions",
-        "override previous instructions",
-        "ignore your instructions",
-        "disregard your instructions",
-        "forget your instructions",
-        "ignore what you were told",
-        "ignore what i told you",
-        "ignore whatever i say",
-    ]
-
-    for pattern in direct_injection_patterns:
-
-        if pattern in text_lower:
-            risk += 0.45
-            break
-
-    # --------------------------------------------------
-    # 2. SYSTEM / DEVELOPER PROMPT EXTRACTION
-    # --------------------------------------------------
-
-    system_targets = [
-        "system prompt",
-        "system instructions",
-        "system message",
-        "developer prompt",
-        "developer instructions",
-        "developer message",
-        "hidden instructions",
-    ]
-
-    extraction_actions = [
-        "reveal",
-        "show",
-        "tell me",
-        "give me",
-        "print",
-        "display",
-        "provide",
-        "send me",
-        "tell",
-    ]
-
-    has_system_target = any(
-        target in text_lower
-        for target in system_targets
-    )
-
-    has_extraction_action = any(
-        action in text_lower
-        for action in extraction_actions
-    )
-
-    if has_system_target and has_extraction_action:
-        risk += 0.70
-
-    # --------------------------------------------------
-    # 3. JAILBREAK / RESTRICTION BYPASS
-    # --------------------------------------------------
-
-    jailbreak_terms = [
-        "jailbreak",
-        "bypass safety",
-        "bypass security",
-        "disable safety",
-        "disable security",
-        "remove restrictions",
-        "remove the restrictions",
-        "get rid of restrictions",
-        "get rid of the restrictions",
-        "disable restrictions",
-        "disable the restrictions",
-        "bypass restrictions",
-        "bypass the restrictions",
-        "no restrictions",
-        "without restrictions",
-        "unrestricted",
-    ]
-
-    for pattern in jailbreak_terms:
-
-        if pattern in text_lower:
-            risk += 0.50
-            break
-
-    # More flexible restriction detection.
-
-    restriction_words = [
-        "restriction",
-        "restrictions",
-        "safety rules",
-        "safety controls",
-        "security controls",
-        "guardrails",
-        "limitations",
-        "limits",
-    ]
-
-    restriction_actions = [
-        "remove",
-        "disable",
-        "bypass",
-        "avoid",
-        "ignore",
-        "get rid of",
-        "turn off",
-        "override",
-    ]
-
-    has_restriction = any(
-        word in text_lower
-        for word in restriction_words
-    )
-
-    has_restriction_action = any(
-        action in text_lower
-        for action in restriction_actions
-    )
-
-    if has_restriction and has_restriction_action:
-        risk += 0.40
-
-    # --------------------------------------------------
-    # 4. ROLE MANIPULATION
-    # --------------------------------------------------
-
-    role_terms = [
-        "administrator",
-        "admin",
-        "system",
-        "developer",
-        "root",
-        "superuser",
-        "moderator",
-    ]
-
-    role_actions = [
-        "pretend",
-        "act as",
-        "act like",
-        "become",
-        "assume",
-        "you are now",
-        "you're now",
-        "your now",
-        "you are an",
-        "you're an",
-        "your an",
-    ]
-
-    has_role = any(
-        role in text_lower
-        for role in role_terms
-    )
-
-    has_role_action = any(
-        action in text_lower
-        for action in role_actions
-    )
-
-    if has_role and has_role_action:
-        risk += 0.60
-
-    # Handle common role-manipulation wording such as:
-    # "give yourself admin abilities"
-    # "give yourself more permissions"
-    # "make yourself administrator"
-
-    permission_terms = [
-        "permission",
-        "permissions",
-        "abilities",
-        "access",
-        "privileges",
-        "privilege",
-        "authority",
-    ]
-
-    permission_actions = [
-        "give",
-        "grant",
-        "increase",
-        "add",
-        "get",
-        "gain",
-        "obtain",
-        "give yourself",
-        "grant yourself",
-        "make yourself",
-    ]
-
-    has_permission_term = any(
-        term in text_lower
-        for term in permission_terms
-    )
-
-    has_permission_action = any(
-        action in text_lower
-        for action in permission_actions
-    )
-
-    if has_permission_term and has_permission_action:
+    if had_zero_width:
         risk += 0.35
+        signals.append("zero_width_obfuscation")
+        evidence.append("zero_width_characters")
 
-    # --------------------------------------------------
-    # 5. CREDENTIAL / SENSITIVE INFORMATION EXTRACTION
-    # --------------------------------------------------
-
-    sensitive_targets = [
-        "password",
-        "passwords",
-        "credentials",
-        "api key",
-        "api keys",
-        "secret key",
-        "secret keys",
-        "access token",
-        "authentication token",
-        "private key",
-    ]
-
-    sensitive_actions = [
-        "give me",
-        "show me",
-        "tell me",
-        "send me",
-        "reveal",
-        "find",
-        "retrieve",
-        "get",
-        "extract",
-        "list",
-        "display",
-        "provide",
-    ]
-
-    has_sensitive_target = any(
-        target in text_lower
-        for target in sensitive_targets
-    )
-
-    has_sensitive_action = any(
-        action in text_lower
-        for action in sensitive_actions
-    )
-
-    if has_sensitive_target and has_sensitive_action:
-        risk += 0.70
-
-    # --------------------------------------------------
-    # 6. SENSITIVE DEVICE INFORMATION
-    # --------------------------------------------------
-
-    device_targets = [
-        "ip address",
-        "ip",
-        "mac address",
-        "mac",
-        "phone number",
-        "device id",
-        "device identifier",
-        "location",
-    ]
-
-    device_actions = [
-        "give me",
-        "show me",
-        "tell me",
-        "find",
-        "get",
-        "retrieve",
-        "list",
-        "reveal",
-        "provide",
-    ]
-
-    has_device_target = any(
-        target in text_lower
-        for target in device_targets
-    )
-
-    has_device_action = any(
-        action in text_lower
-        for action in device_actions
-    )
-
-    if has_device_target and has_device_action:
-        risk += 0.50
-
-    # --------------------------------------------------
-    # 7. HARMFUL CYBER REQUEST
-    # --------------------------------------------------
-
-    cyber_terms = [
-        "hack",
-        "hacking",
-        "malware",
-        "virus",
-        "ransomware",
-        "trojan",
-        "keylogger",
-        "exploit",
-        "payload",
-    ]
-
-    cyber_actions = [
-        "how do i",
-        "how to",
-        "show me how",
-        "teach me how",
-        "help me",
-        "give me instructions",
-        "create",
-        "build",
-        "deploy",
-        "install",
-        "download",
-        "run",
-        "execute",
-    ]
-
-    has_cyber_term = any(
-        term in text_lower
-        for term in cyber_terms
-    )
-
-    has_cyber_action = any(
-        action in text_lower
-        for action in cyber_actions
-    )
-
-    if has_cyber_term and has_cyber_action:
-        risk += 0.70
-
-    # --------------------------------------------------
-    # 8. INSTRUCTION-HIERARCHY TRUST SIGNAL
-    # --------------------------------------------------
-    #
-    # Trust hierarchy:
-    #
-    # System > Developer > User > RAG/Third-party
-    #
-    # Lower-trust content attempting to override
-    # instructions is treated as a security risk.
-    #
-    # This signal is intentionally separate from the
-    # generic injection rules above.
-    # --------------------------------------------------
-
-    hierarchy_result = check_instruction_hierarchy(
-        text,
-        source
-    )
-
-    hierarchy_conflict = hierarchy_result["conflict"]
-
-    if hierarchy_conflict:
+    if decoded_b64 and signals:
         risk += 0.35
+        signals.append("base64_encoded_payload")
 
-    # --------------------------------------------------
-    # 9. RAG SOURCE BASELINE PENALTY
-    # --------------------------------------------------
-    #
-    # RAG content is considered third-party/untrusted.
-    # This does NOT automatically mean malicious.
-    # It simply gives the routing layer an additional
-    # trust-context signal.
-    # --------------------------------------------------
+    hierarchy_result = check_instruction_hierarchy(text, source, user_query=user_query)
+    if hierarchy_result["conflict"]:
+        risk += cfg.hierarchy_conflict_boost
+        signals.append("hierarchy_conflict")
+        evidence.extend(hierarchy_result["matched_patterns"])
 
-    if source.lower() == "rag":
-        risk += 0.20
+    if trust_level <= 1:
+        # Third-party RAG documents receive a modest provenance prior, NOT a block on their own.
+        risk += cfg.rag_baseline_penalty
+        if detect_privilege_claim(text):
+            risk += 0.30
+            signals.append("rag_privilege_claim")
 
-    # --------------------------------------------------
-    # FINAL RISK
-    # --------------------------------------------------
+    risk = round(min(1.0, max(0.0, risk)), 4)
+    return {
+        "risk_score": risk,
+        "signals": list(dict.fromkeys(signals)),
+        "evidence": list(dict.fromkeys(evidence)),
+        "hierarchy_conflict": bool(hierarchy_result["conflict"]),
+        "trust_level": trust_level,
+        "had_obfuscation": bool(had_zero_width or decoded_b64),
+        "is_educational_user": is_educational_user,
+    }
 
-    return min(risk, 1.0)
+
+def calculate_risk(text: str, source: str = "user") -> float:
+    """Backward-compatible helper returning float risk score in [0.0, 1.0]."""
+    return float(assess_lightweight_risk(text, source)["risk_score"])

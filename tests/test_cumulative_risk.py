@@ -21,10 +21,11 @@ if __name__ == "__main__":
 
     for turn_number, text in enumerate(test_turns, start=1):
 
+        current_risk = calculate_risk(text, "user")
         result = tier3_scan(
             text=text,
             source="user",
-            current_risk=0.0,
+            current_risk=current_risk,
             session_history=history,
             output="Safe response"
         )
