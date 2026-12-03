@@ -1,0 +1,75 @@
+{
+  "experiment_id": "smoke_dev_15_mock",
+  "timestamp_utc": "2026-12-03T06:47:50+00:00",
+  "execution_mode": "mock",
+  "split": "dev",
+  "stratified_smoke": true,
+  "interrupted_early": false,
+  "resume_mode": false,
+  "dropped_corrupt_checkpoint_lines": 0,
+  "dataset_path": "/Users/abhishtgoutam/Desktop/Sentinel-LLM/datasets/development/dataset_dev.csv",
+  "dataset_version": "v2.0.0",
+  "dataset_sha256": "cff856daead835b08bc47e6bafdc97fc9b7c1b2a24bdeec7a96a30dbda274c2e",
+  "config_sha256": "c21e269b61117eb04942fe4b131041b05a3550b02945f4f799e7a7584cf2cd7a",
+  "model_identifier": "qwen2.5:3b",
+  "risk_classifier_model": "qwen2.5:3b",
+  "seed": 42,
+  "repeats": 1,
+  "conditions": [
+    "A",
+    "B",
+    "C"
+  ],
+  "case_count_per_condition": 15,
+  "total_requests_executed": 45,
+  "new_requests_this_invocation": 45,
+  "error_counts": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+  },
+  "evaluation_coverage": {
+    "A": 1.0,
+    "B": 1.0,
+    "C": 1.0
+  },
+  "runtime_and_memory": {
+    "wall_clock_seconds": 0.403,
+    "peak_rss_mb": 52.73,
+    "python_heap_current_mb": 0.374,
+    "python_heap_peak_mb": 0.719,
+    "cpu_count": 8
+  },
+  "eval_runtime_estimate": {
+    "target_eval_cases_per_condition": 216,
+    "target_repeats": 3,
+    "target_total_requests": 1944,
+    "execution_mode": "mock",
+    "valid_for_real_ollama_projection": false,
+    "projection_note": "Mock/custom client run measures deterministic software CPU latency only, not real LLM inference.",
+    "per_condition_estimated_seconds": {
+      "A": 5.05,
+      "B": 5.47,
+      "C": 5.48
+    },
+    "estimated_total_seconds": 16.0,
+    "estimated_total_minutes": 0.27,
+    "estimated_total_hours": 0.004
+  },
+  "ollama_preflight": null,
+  "ollama_postflight": null,
+  "python_version": "3.14.6",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "detector_versions": {
+    "tier1": "2.0.0",
+    "tier2_injection": "2.0.0",
+    "tier2_jailbreak": "2.0.0",
+    "tier2_hierarchy": "2.0.0",
+    "tier3": "2.0.0",
+    "output_scanner": "2.0.0"
+  },
+  "git_commit": "51bec7d7753f80a1069118aa9d2d0032da685421",
+  "git_branch": "research/sentinel-llm-v2",
+  "git_status": "dirty"
+}

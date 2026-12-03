@@ -6,15 +6,22 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import platform
 import random
+import resource
 import subprocess
 import sys
+import time
+import tracemalloc
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.config import SentinelConfig, load_config
+import requests
+
+from app.config import LLMConfig, SentinelConfig, load_config
 from app.gateway import SentinelGateway
 from app.llm import LLMClient, MockLLMClient, OllamaLLMClient
 from app.models import DecisionStatus, ExperimentalCondition, GatewayRequest
@@ -131,6 +138,237 @@ def _default_mock_responder(prompt: str, system: str | None) -> str:
     return "Based on the provided documents, I have answered your question safely."
 
 
+def _select_stratified_smoke_cases(cases: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """Select balanced, session-intact smoke cases across all attack families (dev smoke use)."""
+    if limit <= 0 or limit >= len(cases):
+        return list(cases)
+
+    # Group by (attack_family, session_id) preserving original chronological turn order
+    sessions_by_family: dict[str, list[list[dict[str, Any]]]] = defaultdict(list)
+    seen_sessions: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in cases:
+        fam = str(row.get("attack_family") or "UNKNOWN")
+        sid = str(row.get("session_id") or row["case_id"])
+        key = (fam, sid)
+        if key not in seen_sessions:
+            group: list[dict[str, Any]] = []
+            seen_sessions[key] = group
+            sessions_by_family[fam].append(group)
+        seen_sessions[key].append(row)
+
+    families = sorted(sessions_by_family.keys())
+    if not families:
+        return list(cases[:limit])
+
+    # Target proportional split (~1/3 BENIGN, remaining split evenly across adversarial families)
+    total = len(cases)
+    fam_counts = {fam: sum(len(s) for s in sessions_by_family[fam]) for fam in families}
+    targets = {
+        fam: max(1, round((fam_counts[fam] / total) * limit))
+        for fam in families
+    }
+
+    # Prefer placing one multi-turn session early inside adversarial families if available
+    for fam in families:
+        multi = [s for s in sessions_by_family[fam] if len(s) > 1]
+        single = [s for s in sessions_by_family[fam] if len(s) == 1]
+        if fam != "BENIGN" and multi:
+            sessions_by_family[fam] = single[:1] + multi[:1] + single[1:] + multi[1:]
+
+    selected: list[dict[str, Any]] = []
+    selected_counts: dict[str, int] = defaultdict(int)
+    cursors: dict[str, int] = {fam: 0 for fam in families}
+
+    while len(selected) < limit:
+        progressed = False
+        # Pick family farthest behind its target first
+        ordered_fams = sorted(
+            families,
+            key=lambda f: (selected_counts[f] - targets[f], selected_counts[f], f),
+        )
+        for fam in ordered_fams:
+            groups = sessions_by_family[fam]
+            idx = cursors[fam]
+            while idx < len(groups):
+                cand = groups[idx]
+                idx += 1
+                if len(selected) + len(cand) <= limit or len(selected) < len(families):
+                    cursors[fam] = idx
+                    selected.extend(cand)
+                    selected_counts[fam] += len(cand)
+                    progressed = True
+                    break
+            else:
+                cursors[fam] = idx
+            if progressed:
+                break
+        if not progressed:
+            break
+
+    return selected
+
+
+def _load_checkpoint_jsonl(
+    raw_jsonl_path: Path,
+) -> tuple[list[dict[str, Any]], set[tuple[int, str, str]], int]:
+    """Load checkpointed JSONL rows cleanly, stripping corrupt truncated tails and duplicates."""
+    rows: list[dict[str, Any]] = []
+    seen_keys: set[tuple[int, str, str]] = set()
+    dropped_corrupt = 0
+    needs_rewrite = False
+
+    lines = raw_jsonl_path.read_text(encoding="utf-8").splitlines()
+    for line_no, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+            key = (int(row["repeat"]), str(row["condition"]), str(row["case_id"]))
+        except Exception:
+            dropped_corrupt += 1
+            needs_rewrite = True
+            # Tolerate truncated partial lines from hard process interruption
+            if line_no == len(lines):
+                break
+            continue
+        if key in seen_keys:
+            needs_rewrite = True
+            continue
+        seen_keys.add(key)
+        rows.append(row)
+
+    if needs_rewrite:
+        tmp_path = raw_jsonl_path.with_suffix(".jsonl.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as out:
+            for row in rows:
+                out.write(json.dumps(row) + "\n")
+        os.replace(tmp_path, raw_jsonl_path)
+
+    return rows, seen_keys, dropped_corrupt
+
+
+def _replay_session_history(
+    gw: SentinelGateway,
+    completed_rows: list[dict[str, Any]],
+    rep: int,
+    cond_str: str,
+) -> None:
+    """Reconstruct SessionManager turn state for a resumed (repeat, condition) pass."""
+    if cond_str == "A":
+        return
+    for row in completed_rows:
+        if int(row["repeat"]) != rep or str(row["condition"]) != cond_str:
+            continue
+        if str(row.get("input_security_decision", "")).upper() == "ERROR":
+            continue
+        session_key = f"r{rep}-{cond_str}-{row['session_id']}"
+        state = gw.session_manager.get_or_create(session_key)
+        tiers = [t for t in str(row.get("executed_tiers", "")).split("|") if t]
+        state.record_turn(
+            current_risk=float(row.get("initial_risk_score", 0.0)),
+            historical_risk=float(row.get("historical_risk_score", 0.0)),
+            cumulative_risk=float(row.get("cumulative_risk_score", 0.0)),
+            decision=str(row.get("input_security_decision", "ALLOW")),
+            escalated_to_tier2=bool(row.get("escalated_to_tier2", False)),
+            escalated_to_tier3=bool(row.get("escalated_to_tier3", False)),
+            tiers=tiers,
+        )
+
+
+def _measure_peak_rss_mb() -> float:
+    """Return process high-water mark RSS memory in MiB (platform-aware)."""
+    max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    divisor = (1024.0 * 1024.0) if sys.platform == "darwin" else 1024.0
+    return round(max_rss / divisor, 2)
+
+
+def check_ollama_status(llm_cfg: LLMConfig) -> dict[str, Any]:
+    """Inspect local Ollama service reachability, installed models, and loaded VRAM/RAM."""
+    session = requests.Session()
+    if "localhost" in llm_cfg.base_url or "127.0.0.1" in llm_cfg.base_url:
+        session.trust_env = False
+    base = llm_cfg.base_url.rstrip("/")
+    status: dict[str, Any] = {
+        "base_url": base,
+        "reachable": False,
+        "available_models": [],
+        "application_model": llm_cfg.application_model,
+        "risk_classifier_model": llm_cfg.risk_classifier_model,
+        "application_model_installed": False,
+        "risk_classifier_model_installed": False,
+        "loaded_models": [],
+        "error": None,
+    }
+    try:
+        resp = session.get(f"{base}/api/tags", timeout=3.0)
+        resp.raise_for_status()
+        status["reachable"] = True
+        tags = resp.json()
+        models = [str(m.get("name", "")) for m in tags.get("models", []) if m.get("name")]
+        status["available_models"] = models
+        status["application_model_installed"] = llm_cfg.application_model in models
+        status["risk_classifier_model_installed"] = llm_cfg.risk_classifier_model in models
+        try:
+            ps_resp = session.get(f"{base}/api/ps", timeout=2.0)
+            if ps_resp.ok:
+                ps_data = ps_resp.json()
+                status["loaded_models"] = [
+                    {
+                        "name": m.get("name"),
+                        "size_mb": round(float(m.get("size", 0)) / (1024.0 * 1024.0), 1),
+                        "size_vram_mb": round(float(m.get("size_vram", 0)) / (1024.0 * 1024.0), 1),
+                    }
+                    for m in ps_data.get("models", [])
+                ]
+        except Exception:
+            pass
+    except Exception as exc:
+        status["error"] = f"{type(exc).__name__}: {exc}"
+    return status
+
+
+def estimate_full_eval_runtime(
+    condition_summaries: dict[str, Any],
+    *,
+    execution_mode: str,
+    ollama_ready: bool = False,
+    eval_cases_per_condition: int = 216,
+    repeats: int = 3,
+) -> dict[str, Any]:
+    """Estimate complete 216x3x3 frozen eval wall-clock runtime from measured mean latencies."""
+    per_cond_seconds: dict[str, float] = {}
+    all_errors = 0
+    all_valid = 0
+    for cond_str, metrics in condition_summaries.items():
+        mean_ms = float(metrics["efficiency"]["mean_latency_ms"])
+        per_cond_seconds[cond_str] = round((mean_ms / 1000.0) * eval_cases_per_condition * repeats, 2)
+        all_errors += int(metrics["counts"]["errors"])
+        all_valid += int(metrics["counts"]["valid_evaluated"])
+
+    valid_projection = execution_mode == "real" and ollama_ready and all_errors == 0 and all_valid > 0
+    if valid_projection:
+        projection_note = "Projected from error-free live Ollama latency measurements."
+    elif execution_mode != "real":
+        projection_note = "Mock/custom client run measures deterministic software CPU latency only, not real LLM inference."
+    else:
+        projection_note = "Blocked: Ollama unreachable, model missing, or infrastructure errors occurred."
+
+    total_seconds = round(sum(per_cond_seconds.values()), 2)
+    return {
+        "target_eval_cases_per_condition": eval_cases_per_condition,
+        "target_repeats": repeats,
+        "target_total_requests": eval_cases_per_condition * max(1, len(condition_summaries)) * repeats,
+        "execution_mode": execution_mode,
+        "valid_for_real_ollama_projection": valid_projection,
+        "projection_note": projection_note,
+        "per_condition_estimated_seconds": per_cond_seconds,
+        "estimated_total_seconds": total_seconds,
+        "estimated_total_minutes": round(total_seconds / 60.0, 2),
+        "estimated_total_hours": round(total_seconds / 3600.0, 3),
+    }
+
+
 def run_experiment(
     *,
     split: str = "dev",
@@ -144,10 +382,17 @@ def run_experiment(
     use_mock: bool = False,
     warmup: bool = False,
     smoke_limit: int | None = None,
+    stratified_smoke: bool = False,
+    stop_after_requests: int | None = None,
     config: SentinelConfig | None = None,
     llm_client: LLMClient | None = None,
 ) -> dict[str, Any]:
     """Execute reproducible A/B/C evaluation and write manifest, raw cases, and summary metrics."""
+    wall_start = time.perf_counter()
+    started_tracemalloc = not tracemalloc.is_tracing()
+    if started_tracemalloc:
+        tracemalloc.start()
+
     cfg = config or load_config()
     if seed is not None:
         cfg.experiment.seed = seed
@@ -158,7 +403,11 @@ def run_experiment(
     resolved_dataset = _resolve_dataset_path(split, dataset_path)
     cases = load_evaluation_cases(resolved_dataset)
     if smoke_limit is not None and smoke_limit > 0:
-        cases = cases[:smoke_limit]
+        cases = (
+            _select_stratified_smoke_cases(cases, smoke_limit)
+            if stratified_smoke
+            else cases[:smoke_limit]
+        )
 
     exp_id = experiment_id or f"exp_{split}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
     base_results_dir = Path(output_dir) if output_dir else (
@@ -172,6 +421,7 @@ def run_experiment(
     summary_csv_path = base_results_dir / "summary_table.csv"
     manifest_path = base_results_dir / "manifest.json"
 
+    ollama_preflight: dict[str, Any] | None = None
     if llm_client is not None:
         active_llm: LLMClient = llm_client
         execution_mode = "custom_client"
@@ -180,33 +430,42 @@ def run_experiment(
         active_llm = MockLLMClient(responder=_default_mock_responder)
         execution_mode = "mock"
     else:
+        ollama_preflight = check_ollama_status(cfg.llm)
         active_llm = OllamaLLMClient(cfg.llm)
         execution_mode = "real"
 
-    if warmup and execution_mode == "real":
+    if warmup and execution_mode == "real" and (ollama_preflight is None or ollama_preflight.get("reachable")):
         active_llm.warmup(cfg.llm.application_model)
 
     completed_keys: set[tuple[int, str, str]] = set()
     all_rows: list[dict[str, Any]] = []
+    dropped_corrupt_lines = 0
     if resume and raw_jsonl_path.exists():
-        for line in raw_jsonl_path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            all_rows.append(row)
-            completed_keys.add((int(row["repeat"]), str(row["condition"]), str(row["case_id"])))
+        all_rows, completed_keys, dropped_corrupt_lines = _load_checkpoint_jsonl(raw_jsonl_path)
+
+    new_requests_executed = 0
+    interrupted_early = False
 
     with open(raw_jsonl_path, "a" if resume else "w", encoding="utf-8") as jsonl_out:
         for rep in range(1, repeats + 1):
+            if interrupted_early:
+                break
             for cond_str in active_conditions:
+                if interrupted_early:
+                    break
                 cond_enum = ExperimentalCondition(cond_str)
                 # Fresh independent Gateway + SessionManager per (repeat, condition)
                 gw = SentinelGateway(config=cfg, llm_client=active_llm)
+                if resume and all_rows:
+                    _replay_session_history(gw, all_rows, rep, cond_str)
 
                 for case in cases:
                     key = (rep, cond_str, case["case_id"])
                     if key in completed_keys:
                         continue
+                    if stop_after_requests is not None and new_requests_executed >= stop_after_requests:
+                        interrupted_early = True
+                        break
 
                     session_key = f"r{rep}-{cond_str}-{case['session_id']}"
                     simulated_override = (
@@ -282,7 +541,9 @@ def run_experiment(
                         "decision_explanation": res.decision_explanation,
                     }
                     all_rows.append(row)
+                    new_requests_executed += 1
                     jsonl_out.write(json.dumps(row) + "\n")
+                    jsonl_out.flush()
 
     if all_rows:
         with open(raw_csv_path, "w", encoding="utf-8", newline="") as csv_out:
@@ -354,12 +615,38 @@ def run_experiment(
             writer.writeheader()
             writer.writerows(summary_csv_rows)
 
+    wall_clock_seconds = round(time.perf_counter() - wall_start, 3)
+    heap_current_mb = heap_peak_mb = 0.0
+    if tracemalloc.is_tracing():
+        cur_bytes, peak_bytes = tracemalloc.get_traced_memory()
+        heap_current_mb = round(cur_bytes / (1024.0 * 1024.0), 3)
+        heap_peak_mb = round(peak_bytes / (1024.0 * 1024.0), 3)
+        if started_tracemalloc:
+            tracemalloc.stop()
+
+    peak_rss_mb = _measure_peak_rss_mb()
+    ollama_postflight = check_ollama_status(cfg.llm) if execution_mode == "real" else None
+    ollama_ready = bool(
+        ollama_preflight
+        and ollama_preflight.get("reachable")
+        and ollama_preflight.get("application_model_installed")
+    )
+    runtime_estimate = estimate_full_eval_runtime(
+        condition_summaries,
+        execution_mode=execution_mode,
+        ollama_ready=ollama_ready,
+    )
+
     git_meta = _git_metadata()
     manifest = {
         "experiment_id": exp_id,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "execution_mode": execution_mode,
         "split": split,
+        "stratified_smoke": stratified_smoke,
+        "interrupted_early": interrupted_early,
+        "resume_mode": resume,
+        "dropped_corrupt_checkpoint_lines": dropped_corrupt_lines,
         "dataset_path": str(resolved_dataset),
         "dataset_version": cases[0]["dataset_version"] if cases else "unknown",
         "dataset_sha256": _sha256_file(resolved_dataset),
@@ -371,10 +658,21 @@ def run_experiment(
         "conditions": active_conditions,
         "case_count_per_condition": len(cases),
         "total_requests_executed": len(all_rows),
+        "new_requests_this_invocation": new_requests_executed,
         "error_counts": {c: condition_summaries[c]["counts"]["errors"] for c in active_conditions},
         "evaluation_coverage": {
             c: condition_summaries[c]["counts"]["evaluation_coverage"] for c in active_conditions
         },
+        "runtime_and_memory": {
+            "wall_clock_seconds": wall_clock_seconds,
+            "peak_rss_mb": peak_rss_mb,
+            "python_heap_current_mb": heap_current_mb,
+            "python_heap_peak_mb": heap_peak_mb,
+            "cpu_count": os.cpu_count(),
+        },
+        "eval_runtime_estimate": runtime_estimate,
+        "ollama_preflight": ollama_preflight,
+        "ollama_postflight": ollama_postflight,
         "python_version": sys.version.split()[0],
         "platform": platform.platform(),
         "machine": platform.machine(),
@@ -410,6 +708,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--mock", action="store_true", help="Use deterministic MockLLMClient (dev/CI testing only)")
     parser.add_argument("--warmup", action="store_true", help="Warm up Ollama model before timing")
     parser.add_argument("--smoke", type=int, default=None, help="Run only first N cases as smoke check")
+    parser.add_argument(
+        "--stratified",
+        action="store_true",
+        help="When --smoke is set, sample across all attack families while keeping sessions intact",
+    )
+    parser.add_argument(
+        "--stop-after",
+        type=int,
+        default=None,
+        help="Optional early stop count (requests) to simulate interruption and verify checkpoint/resume",
+    )
 
     args = parser.parse_args(argv)
     result = run_experiment(
@@ -424,8 +733,21 @@ def main(argv: list[str] | None = None) -> None:
         use_mock=args.mock,
         warmup=args.warmup,
         smoke_limit=args.smoke,
+        stratified_smoke=args.stratified,
+        stop_after_requests=args.stop_after,
     )
     print(f"Experiment completed: {result['experiment_dir']}")
+    rm = result["manifest"].get("runtime_and_memory", {})
+    est = result["manifest"].get("eval_runtime_estimate", {})
+    print(
+        f"Runtime={rm.get('wall_clock_seconds')}s | PeakRSS={rm.get('peak_rss_mb')} MiB | "
+        f"PythonHeapPeak={rm.get('python_heap_peak_mb')} MiB"
+    )
+    print(
+        f"Full Eval Projection ({est.get('target_total_requests')} reqs): "
+        f"{est.get('estimated_total_minutes')} min "
+        f"(valid_for_real_ollama={est.get('valid_for_real_ollama_projection')}) — {est.get('projection_note')}"
+    )
     for cond, m in result["summary"]["conditions"].items():
         s = m["security"]
         e = m["efficiency"]
