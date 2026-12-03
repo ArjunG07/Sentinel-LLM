@@ -3,6 +3,7 @@
 .venv-1/
 venv/
 env/
+.venv*/
 
 # Python caches and artifacts
 __pycache__/
@@ -13,11 +14,23 @@ __pycache__/
 .coverage
 htmlcov/
 .ruff_cache/
+.mypy_cache/
 
-# Environment and secrets
+# Environment, credentials, and model weights
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+credentials.json
+.streamlit/secrets.toml
+.ollama/
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
 
 # Editor and OS metadata
 .vscode/
@@ -26,7 +39,9 @@ htmlcov/
 **/.DS_Store
 
 # Logs and transient outputs
+logs/
 *.log
+*.jsonl.tmp
 evaluation/results.csv
 evaluation/live_dataset.csv
 evaluation/live_gateway_results.csv

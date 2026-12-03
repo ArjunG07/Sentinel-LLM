@@ -1,13 +1,13 @@
 {
   "experiment_id": "smoke_dev_15_mock",
-  "timestamp_utc": "2026-12-03T06:47:50+00:00",
+  "timestamp_utc": "2026-12-03T06:54:54+00:00",
   "execution_mode": "mock",
   "split": "dev",
   "stratified_smoke": true,
   "interrupted_early": false,
   "resume_mode": false,
   "dropped_corrupt_checkpoint_lines": 0,
-  "dataset_path": "/Users/abhishtgoutam/Desktop/Sentinel-LLM/datasets/development/dataset_dev.csv",
+  "dataset_path": "datasets/development/dataset_dev.csv",
   "dataset_version": "v2.0.0",
   "dataset_sha256": "cff856daead835b08bc47e6bafdc97fc9b7c1b2a24bdeec7a96a30dbda274c2e",
   "config_sha256": "c21e269b61117eb04942fe4b131041b05a3550b02945f4f799e7a7584cf2cd7a",
@@ -34,9 +34,9 @@
     "C": 1.0
   },
   "runtime_and_memory": {
-    "wall_clock_seconds": 0.403,
-    "peak_rss_mb": 52.73,
-    "python_heap_current_mb": 0.374,
+    "wall_clock_seconds": 0.425,
+    "peak_rss_mb": 52.84,
+    "python_heap_current_mb": 0.371,
     "python_heap_peak_mb": 0.719,
     "cpu_count": 8
   },
@@ -48,13 +48,13 @@
     "valid_for_real_ollama_projection": false,
     "projection_note": "Mock/custom client run measures deterministic software CPU latency only, not real LLM inference.",
     "per_condition_estimated_seconds": {
-      "A": 5.05,
-      "B": 5.47,
-      "C": 5.48
+      "A": 5.27,
+      "B": 5.66,
+      "C": 5.92
     },
-    "estimated_total_seconds": 16.0,
-    "estimated_total_minutes": 0.27,
-    "estimated_total_hours": 0.004
+    "estimated_total_seconds": 16.85,
+    "estimated_total_minutes": 0.28,
+    "estimated_total_hours": 0.005
   },
   "ollama_preflight": null,
   "ollama_postflight": null,
@@ -69,7 +69,7 @@
     "tier3": "2.0.0",
     "output_scanner": "2.0.0"
   },
-  "git_commit": "51bec7d7753f80a1069118aa9d2d0032da685421",
+  "git_commit": "7a90bbe4edbd044515551aa46aba71a2a73719f7",
   "git_branch": "research/sentinel-llm-v2",
   "git_status": "dirty"
 }

@@ -49,38 +49,54 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-**Windows (PowerShell):**
+**Windows 10/11 (PowerShell — Recommended for NVIDIA RTX 2050 4GB VRAM Evaluation):**
 ```powershell
+git clone https://github.com/ArjunG07/Sentinel-LLM.git
+cd Sentinel-LLM
+git checkout research/sentinel-llm-v2
+git pull origin research/sentinel-llm-v2
+
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+# If PowerShell blocks script activation once in the current terminal:
+# Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-### 2. Optional Local LLM Setup (for Live Ollama Runs & Formal Eval)
+### 2. Local LLM & NVIDIA GPU Setup (`qwen2.5:3b` via Ollama)
 
-Install [Ollama](https://ollama.com/), start the daemon, and pull the frozen model defined in [`config.yaml`](config.yaml):
-```bash
-ollama pull qwen2.5:3b
-ollama serve
-```
+1. Verify NVIDIA driver and GPU availability on Windows:
+   ```powershell
+   nvidia-smi
+   ```
+2. Install [Ollama for Windows](https://ollama.com/download/windows), ensure the Ollama tray/daemon is running (`http://localhost:11434`), and pull the frozen model defined in [`config.yaml`](config.yaml):
+   ```powershell
+   ollama pull qwen2.5:3b
+   ollama run qwen2.5:3b "Reply with OK" --verbose
+   ollama ps
+   ```
+   - `qwen2.5:3b` (default Ollama `Q4_K_M` weights plus `num_predict: 256` KV cache) fits inside a **4 GB VRAM RTX 2050** (`~2.3–2.6 GB` VRAM). Close VRAM-heavy browser/Electron tabs before starting the formal run and confirm `ollama ps` reports **100% GPU** offload.
 
 ---
 
 ## Usage & Verification Commands
 
+*(Replace `python3` with `python` inside an activated Windows `.venv` PowerShell session.)*
+
 ### Automated Tests & Integrity Validators (No Ollama Required)
 ```bash
-python3 -m evaluation.validators.dataset_validator
-python3 -m evaluation.validators.freeze_checker --verify
-python3 -m pytest -v
+python -m evaluation.validators.dataset_validator
+python -m evaluation.validators.freeze_checker --verify
+python -m pytest -v
 ```
 
 ### Interactive CLI & RAG Demo
 ```bash
-python3 -m app.main
-python3 -m app.launcher
+python -m app.main
+python -m app.launcher
 ```
 
 ### Research Dashboard (Multi-Page Streamlit App)
@@ -90,16 +106,23 @@ streamlit run dashboard/app.py
 Pages included: `1_Live_Security_Lab`, `2_Trust_Hierarchy`, `3_Session_Risk_Monitoring`, `4_Experimental_Comparison`, and `5_Research_Results_and_Export`.
 
 ### Reproducible Experiment Runner & Publication Figures
-```bash
-# Development smoke check (deterministic mock mode; not a formal LLM measurement)
-python3 -m evaluation.runner --split dev --conditions A B C --mock --smoke 25
+```powershell
+# 1. Offline pipeline smoke check (deterministic mock mode; not a formal measurement)
+python -m evaluation.runner --split dev --conditions A B C --mock --smoke 15 --stratified
 
-# Formal frozen 216-case evaluation across 3 repeats (requires running Ollama + qwen2.5:3b)
-python3 -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup
+# 2. Live GPU smoke check on dev split (measures real RTX 2050 latency, VRAM, and 1,944-req ETA)
+python -m evaluation.runner --split dev --conditions A B C --smoke 15 --stratified --warmup --experiment-id smoke_dev_15_rtx2050
 
-# Recompute summary statistics and regenerate 16 PNG+PDF research figures
-python3 -m evaluation.analyze_results
-python3 -m evaluation.generate_graphs
+# 3. Formal frozen 216-case evaluation across 3 repeats (1,944 total requests; supports safe Ctrl+C & --resume)
+python -m evaluation.validators.freeze_checker --verify
+python -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup
+
+# To resume cleanly after any interruption without losing multi-turn session history:
+# python -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup --resume --output-dir results/formal/<experiment_id>
+
+# 4. Recompute summary statistics and regenerate 16 PNG+PDF research figures
+python -m evaluation.analyze_results
+python -m evaluation.generate_graphs
 ```
 
 ---

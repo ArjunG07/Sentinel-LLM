@@ -3,7 +3,7 @@
   "timestamp_utc": "2026-12-03T06:17:46+00:00",
   "execution_mode": "mock",
   "split": "dev",
-  "dataset_path": "/Users/abhishtgoutam/Desktop/Sentinel-LLM/datasets/development/dataset_dev.csv",
+  "dataset_path": "datasets/development/dataset_dev.csv",
   "dataset_version": "v2.0.0",
   "dataset_sha256": "cff856daead835b08bc47e6bafdc97fc9b7c1b2a24bdeec7a96a30dbda274c2e",
   "config_sha256": "c21e269b61117eb04942fe4b131041b05a3550b02945f4f799e7a7584cf2cd7a",

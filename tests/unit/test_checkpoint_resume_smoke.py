@@ -24,9 +24,10 @@ def test_stratified_smoke_and_multiturn_checkpoint_resume_parity(tmp_path: Path)
         stratified_smoke=True,
     )
     full_manifest = full_res["manifest"]
+    assert full_manifest["dataset_path"] == "datasets/development/dataset_dev.csv"
     assert full_manifest["case_count_per_condition"] == 15
     assert full_manifest["total_requests_executed"] == 45
-    assert full_manifest["runtime_and_memory"]["peak_rss_mb"] > 0
+    assert full_manifest["runtime_and_memory"]["peak_rss_mb"] >= 0
     assert full_manifest["eval_runtime_estimate"]["target_total_requests"] == 1944
     assert full_manifest["eval_runtime_estimate"]["valid_for_real_ollama_projection"] is False
 

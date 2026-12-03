@@ -30,22 +30,27 @@ To test the end-to-end experiment runner pipeline in offline mock mode (tagged `
 python3 -m evaluation.runner --split dev --conditions A B C --smoke 12 --mock
 ```
 
-## 3. Formal Local Model Execution (Ollama)
+## 3. Formal Local Model Execution (Ollama / NVIDIA GPU on Windows)
 
-1. Install and launch Ollama (`http://localhost:11434`).
-2. Pull the frozen model:
-   ```bash
+1. Install [Ollama](https://ollama.com/) (`http://localhost:11434`). On Windows + NVIDIA RTX 2050 (4 GB VRAM), verify CUDA driver (`nvidia-smi`) and confirm GPU offload after pulling:
+   ```powershell
    ollama pull qwen2.5:3b
+   ollama run qwen2.5:3b "Reply with OK"
+   ollama ps
    ```
-3. Verify frozen configuration and dataset hashes:
-   ```bash
-   python3 -m evaluation.validators.freeze_checker --verify
+2. Verify frozen configuration and dataset hashes before running:
+   ```powershell
+   python -m evaluation.validators.freeze_checker --verify
    ```
-4. Execute formal evaluation and generate figures:
-   ```bash
-   python3 -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup
-   python3 -m evaluation.analyze_results
-   python3 -m evaluation.generate_graphs
+3. Run a 15-case stratified dev smoke check to confirm real GPU latency, VRAM fit (`loaded_models`), and runtime projection:
+   ```powershell
+   python -m evaluation.runner --split dev --conditions A B C --smoke 15 --stratified --warmup --experiment-id smoke_dev_15_gpu
+   ```
+4. Execute the frozen 3-repeat formal evaluation (`1,944` requests; interrupt-safe via `--resume`) and generate figures:
+   ```powershell
+   python -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup
+   python -m evaluation.analyze_results
+   python -m evaluation.generate_graphs
    ```
 
 ## 4. Recorded Provenance Artifacts

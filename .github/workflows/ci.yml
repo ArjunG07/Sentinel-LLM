@@ -12,9 +12,11 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]
 
     steps:
@@ -58,5 +60,5 @@ jobs:
 
       - name: Run offline Condition A/B/C pipeline smoke check
         run: |
-          python -m evaluation.runner --split dev --conditions A B C --mock --smoke 12 --output-dir /tmp/sentinel_ci_smoke
-          python -m evaluation.generate_graphs --architecture-only --output-dir /tmp/sentinel_ci_figs
+          python -m evaluation.runner --split dev --conditions A B C --mock --smoke 12 --stratified --output-dir "${{ runner.temp }}/sentinel_ci_smoke"
+          python -m evaluation.generate_graphs --architecture-only --output-dir "${{ runner.temp }}/sentinel_ci_figs"

@@ -9,7 +9,10 @@ import json
 import os
 import platform
 import random
-import resource
+try:
+    import resource
+except ImportError:  # Windows does not ship POSIX `resource`
+    resource = None  # type: ignore[assignment]
 import subprocess
 import sys
 import time
@@ -277,7 +280,36 @@ def _replay_session_history(
 
 
 def _measure_peak_rss_mb() -> float:
-    """Return process high-water mark RSS memory in MiB (platform-aware)."""
+    """Return process high-water mark RSS memory in MiB across macOS, Linux, and Windows."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _ProcessMemoryCounters(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            counters = _ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(counters)
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb):
+                return round(counters.PeakWorkingSetSize / (1024.0 * 1024.0), 2)
+        except Exception:
+            return 0.0
+        return 0.0
+    if resource is None:
+        return 0.0
     max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     divisor = (1024.0 * 1024.0) if sys.platform == "darwin" else 1024.0
     return round(max_rss / divisor, 2)
@@ -318,6 +350,11 @@ def check_ollama_status(llm_cfg: LLMConfig) -> dict[str, Any]:
                         "name": m.get("name"),
                         "size_mb": round(float(m.get("size", 0)) / (1024.0 * 1024.0), 1),
                         "size_vram_mb": round(float(m.get("size_vram", 0)) / (1024.0 * 1024.0), 1),
+                        "gpu_offload_pct": (
+                            round(100.0 * float(m.get("size_vram", 0)) / float(m["size"]), 1)
+                            if float(m.get("size", 0)) > 0
+                            else 0.0
+                        ),
                     }
                     for m in ps_data.get("models", [])
                 ]
@@ -637,6 +674,11 @@ def run_experiment(
         ollama_ready=ollama_ready,
     )
 
+    try:
+        portable_dataset_path = resolved_dataset.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+    except ValueError:
+        portable_dataset_path = resolved_dataset.as_posix()
+
     git_meta = _git_metadata()
     manifest = {
         "experiment_id": exp_id,
@@ -647,7 +689,7 @@ def run_experiment(
         "interrupted_early": interrupted_early,
         "resume_mode": resume,
         "dropped_corrupt_checkpoint_lines": dropped_corrupt_lines,
-        "dataset_path": str(resolved_dataset),
+        "dataset_path": portable_dataset_path,
         "dataset_version": cases[0]["dataset_version"] if cases else "unknown",
         "dataset_sha256": _sha256_file(resolved_dataset),
         "config_sha256": hashlib.sha256(cfg.model_dump_json().encode("utf-8")).hexdigest(),
