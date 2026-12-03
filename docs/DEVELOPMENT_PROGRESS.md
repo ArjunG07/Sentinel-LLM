@@ -1,9 +1,9 @@
 # SentinelLLM Development Progress
 
-**Last Updated:** 2026-12-03T11:50:00+05:30
+**Last Updated:** 2026-12-03T11:55:00+05:30
 **Current Branch:** `research/sentinel-llm-v2`
 **Official Repository:** https://github.com/ArjunG07/Sentinel-LLM
-**Current Milestone:** Milestone 7 — Formal Evaluation Readiness (**Completed — awaiting approval & Ollama availability for formal run**)
+**Current Milestone:** Milestone 8 — Dashboard and Publication Figures (**Completed — moving to Milestone 9**)
 
 ---
 
@@ -17,33 +17,32 @@
 | 4 | RAG and output security | Completed | `5dde1f1` |
 | 5 | Experimental framework | Completed | `3467894` |
 | 6 | Dataset and optimization | Completed | `c3f93eb` |
-| 7 | Formal evaluation readiness | Completed (frozen) | Pending commit & push |
-| 8 | Dashboard and publication figures | In Progress | — |
-| 9 | Final research release | Pending | — |
+| 7 | Formal evaluation readiness | Completed (frozen) | `ceed919` |
+| 8 | Dashboard and publication figures | Completed | Pending commit & push |
+| 9 | Final research release | In Progress | — |
 
 ---
 
-## Completed Features (Milestones 1–7)
+## Completed Features (Milestone 8)
 
-- **Milestone 7:**
-  - **Freeze Verification (`evaluation/validators/freeze_checker.py`, `datasets/metadata/eval_freeze_hashes.json`):** Recorded immutable SHA-256 checksums across `config.yaml`, `dataset_eval.csv/.json`, `corpus_manifest.json`, all 20 corpus `.txt` files, frozen model identifier (`qwen2.5:3b`), and calibrated thresholds.
-  - **Integration & Regression Gate (`tests/integration/test_gateway_parity.py`, `tests/regression/test_regression_pipeline.py`):** Verified A/B/C RAG/OutputScanner parity, strict session isolation, frozen hash verification, and regressions for all historical audit bugs.
-  - **Protocol & Reproducibility Docs (`docs/EXPERIMENT_PROTOCOL.md`, `docs/REPRODUCIBILITY.md`):** Documented controlled variables, CLI reproduction steps, and provenance manifests.
+- **Publication Figure Generator (`evaluation/generate_graphs.py`, `figures/`):**
+  - Replaced legacy hardcoded/incomplete charting script with automated publication-quality PNG (300 DPI) + PDF generation covering all 16 figures (`fig01` architecture diagram through `fig16` Precision/Recall/F1 comparison), stamped dynamically from `manifest.json` and `summary_metrics.json` with 95% Wilson CIs and without fabricated results.
+  - Pre-generated `figures/fig01_architecture_diagram.png` and `figures/fig01_architecture_diagram.pdf`; formal experiment plots (`fig02`–`fig16`) are gated behind real Ollama formal results in `results/formal/`.
+- **Modular Streamlit Research Dashboard (`dashboard/`):**
+  - Created `dashboard/app.py`, `dashboard/theme.py`, `dashboard/data_loader.py`, `dashboard/components/pipeline_view.py`, and 5 interactive pages:
+    1. `1_Live_Security_Lab.py`: Interactive Condition A/B/C inspection backed live by `SentinelGateway`, displaying explicit `NOT_EXECUTED` stages cleanly.
+    2. `2_Trust_Hierarchy.py`: Real-time trust-level & conflict diagnostics over System > Developer > User > Third-Party rules.
+    3. `3_Session_Risk_Monitoring.py`: Multi-turn session escalation trace (`initial`, `historical`, `cumulative` risk progression).
+    4. `4_Experimental_Comparison.py`: Pure real-data experiment browser (`results/formal/` and `results/development/`) with dynamic family/condition filters and paired McNemar B vs C tests.
+    5. `5_Research_Results_and_Export.py`: Research figures gallery, manifest/checksum inspector, and JSON/CSV download controls.
+- **Automated Verification (`tests/unit/test_milestone8_dashboard_figures.py`):**
+  - Verified all 16 PNG+PDF figure outputs (32 files), empty/historical-exclusion rules in `discover_experiments`, `load_filtered_comparison` metrics recalculation, `NOT_EXECUTED` fidelity across Condition A / C low-risk / C blocked paths, and syntax compilation (`py_compile`) across all dashboard modules (`streamlit` runtime is not installed in host Python and is run in CI/local virtualenvs).
 
 ## Automated Test Results
 
-- `python3 -m pytest -v`: **36 passed in 0.56s**, 0 failures, 0 skipped.
-- `python3 -m evaluation.validators.freeze_checker --verify`: **valid = true** (`24` tracked frozen files matched).
+- `python3 -m pytest -v`: **39 passed in 4.11s**, 0 failures, 0 skipped.
+- `python3 -m py_compile dashboard/... evaluation/generate_graphs.py`: **passed (exit code 0)**.
 
 ## Approval Boundary Note
 
-- Formal 216-case × 3-condition × 3-repeat Ollama evaluation has **NOT** been launched automatically because:
-  1. The research specification requires human approval before launching long-running formal experiments or downloading models.
-  2. Ollama (`/Applications/Ollama.app`) is not currently running on this host and the sandboxed proxy restricts `localhost:11434`; only `qwen3/4b` manifest exists in `~/.ollama/models/manifests` while `config.yaml` freezes `qwen2.5:3b`.
-  3. Zero mock results are ever misrepresented as formal LLM measurements.
-
-## Next Planned Actions
-
-1. Commit and push Milestone 7 (`chore: freeze evaluation config and dataset hashes`).
-2. Implement **Milestone 8 — Dashboard and Publication Figures** (`dashboard/`, `evaluation/generate_graphs.py`, remaining `docs/`).
-3. Complete **Milestone 9 — Final Research Release** (`.github/workflows/ci.yml`, `README.md`, `docs/RESULTS_REPORT.md`, final verification & PR readiness).
+- Formal 216-case × 3-condition × 3-repeat Ollama evaluation remains **NOT** launched automatically until explicit user approval & local Ollama `qwen2.5:3b` readiness.

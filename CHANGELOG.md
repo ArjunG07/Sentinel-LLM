@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `evaluation/generate_graphs.py` & `figures/fig01_architecture_diagram.{png,pdf}`: Rewrote figure suite for 16 publication-quality PNG + PDF figures dynamically parameterized by real experiment manifests, CI bars, and leakage/latency/confusion decompositions.
+- `dashboard/` (`app.py`, `data_loader.py`, `theme.py`, `components/pipeline_view.py`, `pages/1..5`): Modular multi-page Streamlit research dashboard backed strictly by `SentinelGateway` and recorded results with truthful `NOT_EXECUTED` stage traces.
+- `tests/unit/test_milestone8_dashboard_figures.py`: Unit/integration tests for 16-figure PNG/PDF generation, experiment discovery/filtering, and pipeline trace truthfulness.
 - `evaluation/validators/freeze_checker.py` & `datasets/metadata/eval_freeze_hashes.json`: Immutable SHA-256 freeze manifest covering `config.yaml`, `dataset_eval.csv/.json`, and all 20 corpus documents.
 - `tests/integration/test_gateway_parity.py`, `tests/regression/test_regression_pipeline.py`: Integration parity, session isolation, freeze-gate, and audit-regression tests.
 - `docs/EXPERIMENT_PROTOCOL.md`, `docs/REPRODUCIBILITY.md`: Controlled A/B/C protocol and macOS/Windows/Linux reproduction guides.
