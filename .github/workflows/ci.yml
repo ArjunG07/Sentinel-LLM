@@ -1,0 +1,62 @@
+name: SentinelLLM CI Verification
+
+on:
+  push:
+    branches:
+      - main
+      - "research/**"
+  pull_request:
+    branches:
+      - main
+      - "research/**"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Static lint check (Ruff critical syntax and undefined names)
+        run: |
+          ruff check app dashboard evaluation tests --select E9,F63,F7,F82
+
+      - name: Bytecode compile check across all Python modules
+        run: |
+          python -m compileall -q app dashboard evaluation tests
+
+      - name: Validate Pydantic configuration schema
+        run: |
+          python -c "from app.config import load_config; cfg = load_config(); assert cfg.llm.application_model; print('Config OK:', cfg.llm.application_model)"
+
+      - name: Validate dataset integrity and zero dev/eval leakage
+        run: |
+          python -m evaluation.validators.dataset_validator
+
+      - name: Verify immutable eval freeze checksums
+        run: |
+          python -m evaluation.validators.freeze_checker --verify
+
+      - name: Run full automated test suite (no Ollama required)
+        run: |
+          python -m pytest -v
+
+      - name: Run offline Condition A/B/C pipeline smoke check
+        run: |
+          python -m evaluation.runner --split dev --conditions A B C --mock --smoke 12 --output-dir /tmp/sentinel_ci_smoke
+          python -m evaluation.generate_graphs --architecture-only --output-dir /tmp/sentinel_ci_figs

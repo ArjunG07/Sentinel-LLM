@@ -1,9 +1,9 @@
 # SentinelLLM Development Progress
 
-**Last Updated:** 2026-12-03T11:55:00+05:30
+**Last Updated:** 2026-12-03T12:00:00+05:30
 **Current Branch:** `research/sentinel-llm-v2`
 **Official Repository:** https://github.com/ArjunG07/Sentinel-LLM
-**Current Milestone:** Milestone 8 — Dashboard and Publication Figures (**Completed — moving to Milestone 9**)
+**Current Milestone:** Milestone 9 — Final Research Release Documentation, CI & PR Readiness (**Completed — awaiting formal eval approval & PR review**)
 
 ---
 
@@ -18,31 +18,24 @@
 | 5 | Experimental framework | Completed | `3467894` |
 | 6 | Dataset and optimization | Completed | `c3f93eb` |
 | 7 | Formal evaluation readiness | Completed (frozen) | `ceed919` |
-| 8 | Dashboard and publication figures | Completed | Pending commit & push |
-| 9 | Final research release | In Progress | — |
+| 8 | Dashboard and publication figures | Completed | `1eb055b` |
+| 9 | Final research release documentation & CI | Completed | Branch tip (`research/sentinel-llm-v2`) |
 
 ---
 
-## Completed Features (Milestone 8)
+## Completed Features (Milestone 9)
 
-- **Publication Figure Generator (`evaluation/generate_graphs.py`, `figures/`):**
-  - Replaced legacy hardcoded/incomplete charting script with automated publication-quality PNG (300 DPI) + PDF generation covering all 16 figures (`fig01` architecture diagram through `fig16` Precision/Recall/F1 comparison), stamped dynamically from `manifest.json` and `summary_metrics.json` with 95% Wilson CIs and without fabricated results.
-  - Pre-generated `figures/fig01_architecture_diagram.png` and `figures/fig01_architecture_diagram.pdf`; formal experiment plots (`fig02`–`fig16`) are gated behind real Ollama formal results in `results/formal/`.
-- **Modular Streamlit Research Dashboard (`dashboard/`):**
-  - Created `dashboard/app.py`, `dashboard/theme.py`, `dashboard/data_loader.py`, `dashboard/components/pipeline_view.py`, and 5 interactive pages:
-    1. `1_Live_Security_Lab.py`: Interactive Condition A/B/C inspection backed live by `SentinelGateway`, displaying explicit `NOT_EXECUTED` stages cleanly.
-    2. `2_Trust_Hierarchy.py`: Real-time trust-level & conflict diagnostics over System > Developer > User > Third-Party rules.
-    3. `3_Session_Risk_Monitoring.py`: Multi-turn session escalation trace (`initial`, `historical`, `cumulative` risk progression).
-    4. `4_Experimental_Comparison.py`: Pure real-data experiment browser (`results/formal/` and `results/development/`) with dynamic family/condition filters and paired McNemar B vs C tests.
-    5. `5_Research_Results_and_Export.py`: Research figures gallery, manifest/checksum inspector, and JSON/CSV download controls.
-- **Automated Verification (`tests/unit/test_milestone8_dashboard_figures.py`):**
-  - Verified all 16 PNG+PDF figure outputs (32 files), empty/historical-exclusion rules in `discover_experiments`, `load_filtered_comparison` metrics recalculation, `NOT_EXECUTED` fidelity across Condition A / C low-risk / C blocked paths, and syntax compilation (`py_compile`) across all dashboard modules (`streamlit` runtime is not installed in host Python and is run in CI/local virtualenvs).
+- **Complete Research Documentation Suite (`docs/`):**
+  - `docs/ARCHITECTURE.md`, `docs/TRUST_MODEL.md`, `docs/THREAT_MODEL.md`, `docs/DATASET_CARD.md`, `docs/METRIC_DEFINITIONS.md`, `docs/LIMITATIONS.md`, and `docs/RESULTS_REPORT.md` written cleanly from verified code, schemas, frozen checksums, and observed logs.
+- **Automated Continuous Integration (`.github/workflows/ci.yml`):**
+  - Runs offline across Python `3.11` & `3.12` on `main` and `research/**` branches: Ruff static lint (`E9,F63,F7,F82`), bytecode `compileall`, Pydantic config load check, `evaluation.validators.dataset_validator`, `evaluation.validators.freeze_checker --verify`, `pytest -v`, and Condition A/B/C `--mock` smoke + `fig01` architecture figure check.
+- **Updated Project Entry Documentation (`README.md`, `CHANGELOG.md`):**
+  - Reflects the consolidated v2 architecture, macOS/Windows/Linux setup, CLI/dashboard entry points, 540-case dataset, and explicit separation between pilot, calibrated mock dev verification, and pending formal `eval`.
 
-## Automated Test Results
+## Approval Boundary & Pending Next Actions (User Sign-Off Required)
 
-- `python3 -m pytest -v`: **39 passed in 4.11s**, 0 failures, 0 skipped.
-- `python3 -m py_compile dashboard/... evaluation/generate_graphs.py`: **passed (exit code 0)**.
-
-## Approval Boundary Note
-
-- Formal 216-case × 3-condition × 3-repeat Ollama evaluation remains **NOT** launched automatically until explicit user approval & local Ollama `qwen2.5:3b` readiness.
+1. **Formal Real-Model Evaluation (`eval` Split, 216 × 3 × 3 = 1,944 requests):**
+   - Requires local Ollama running (`ollama serve`) with `qwen2.5:3b` pulled (`ollama pull qwen2.5:3b`) and user authorization before launching.
+   - Once completed, run `python3 -m evaluation.analyze_results` and `python3 -m evaluation.generate_graphs`, and populate formal tables in `docs/RESULTS_REPORT.md` & `README.md`.
+2. **Pull Request Review & Merge into `main`:**
+   - Branch `research/sentinel-llm-v2` remains isolated from `main` pending user review and approval.

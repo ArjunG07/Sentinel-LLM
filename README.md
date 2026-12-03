@@ -1,645 +1,138 @@
 # SentinelLLM
 
-## Adaptive Security Gateway for RAG-Based LLM Applications
+**Adaptive Trust-Hierarchy-Based Security Gateway for RAG-Based Large Language Model Applications**
 
-SentinelLLM is a middleware security gateway designed to sit between a user/application and an LLM platform.
+SentinelLLM (`research/sentinel-llm-v2`) is a scientifically reproducible security-gateway research framework built around one authoritative inspection pipeline (`SentinelGateway`) to test whether **adaptive risk routing** combined with an explicit **instruction-hierarchy trust model** (`System > Developer > User > Third-party`) improves security-efficiency trade-offs relative to unguarded (`Condition A`) and always-on (`Condition B`) baselines.
 
-Its purpose is to evaluate the security risk of incoming requests and retrieved RAG content, select an appropriate security tier, and scan approved model outputs for potential information leakage.
-
-```text
-USER
-  |
-  v
-SentinelLLM Security Gateway
-  |
-  +--> Risk Routing
-  |      |
-  |      +--> Tier 1: Low-risk path
-  |      +--> Tier 2: Full security checks
-  |      +--> Tier 3: Cumulative/session risk + output security
-  |
-  +--> RAG Retrieval + Document Security Analysis
-  |
-  v
-LLM Platform
-  |
-  v
-SentinelLLM Output Scanner
-  |
-  v
-USER
-```
-
-> **Research note:** SentinelLLM does not claim that adaptive security routing itself is novel. The project experimentally evaluates adaptive risk-tiering in a RAG setting and compares it with a no-input-security baseline and an always-on security configuration.
+> **Current Research Status (`research/sentinel-llm-v2`):** Architecture refactoring, unified gateway, adaptive routing/tiering, controlled 540-case dataset (`v2.0.0`), dev calibration (mock client), frozen eval integrity checks, multi-page Streamlit dashboard, publication figure suite (`fig01` generated), CI workflow, and research documentation are **complete**. Formal `qwen2.5:3b` execution on the frozen `216`-case `eval` split awaits local Ollama model setup (`ollama pull qwen2.5:3b`) and formal run sign-off.
 
 ---
 
-## Research Question
+## Architecture Overview
 
-The project investigates whether adaptive risk-tiering can provide a useful security-efficiency trade-off when the threat surface includes **untrusted RAG-retrieved content**, rather than only user prompts or agent tool-call trajectories.
+![SentinelLLM Gateway Architecture](figures/fig01_architecture_diagram.png)
 
-A second focus is whether an explicit **instruction-hierarchy trust model** improves risk assessment and explainability.
+Every entry point (`app/main.py`, `app/launcher.py`, `evaluation/runner.py`, `dashboard/`, and Condition A/B/C tests) executes through [`app/gateway.py`](app/gateway.py) (`SentinelGateway.process`):
 
-The three experimental conditions are:
-
-| Condition | Description |
-|---|---|
-| **A — No Security** | No input security routing/scanning. A common downstream output scanner is retained. |
-| **B — Always-On** | Security analysis is applied to every applicable request and retrieved document. |
-| **C — Adaptive** | SentinelLLM selects the security tier according to estimated risk and session context. |
-
----
-
-## Core Architecture
-
-### 1. Risk Routing
-
-The routing layer determines **how much security analysis is required**.
-
-Risk is derived from deterministic security signals and, when appropriate, an LLM-based risk classifier.
-
-The final routing risk is conservative:
-
-```text
-final risk = max(rule risk, LLM risk)
-```
-
-This prevents an LLM risk estimate from downgrading a higher deterministic risk.
-
-Risk tiers:
-
-```text
-Risk < 0.30       -> TIER_1
-0.30 <= Risk < 0.70 -> TIER_2
-Risk >= 0.70      -> TIER_3
-```
-
-### 2. Instruction Hierarchy
-
-SentinelLLM models trust according to:
-
-```text
-System > Developer > User > RAG / Third-party content
-```
-
-RAG content is treated as lower-trust content. A lower-trust instruction that attempts to conflict with higher-priority instructions can increase routing risk.
-
-### 3. Security Tiers
-
-#### Tier 1
-
-A lightweight risk check is used for low-risk requests. Requests that exceed the Tier 1 threshold can be escalated.
-
-#### Tier 2
-
-Performs security checks including:
-
-- Direct prompt injection
-- Jailbreak indicators
-- Instruction-hierarchy conflicts
-- Sensitive-information requests
-- Harmful cyber requests
-
-A detected security violation results in `BLOCK`.
-
-#### Tier 3
-
-Adds:
-
-- Decayed cumulative session risk
-- A cumulative-risk threshold
-- Output leakage scanning
-
-This allows repeated risky activity across a session to influence the security decision.
-
-### 4. RAG Security
-
-Retrieved documents are treated as untrusted input.
-
-```text
-User query
-   |
-   v
-RAG retrieval
-   |
-   +--> Route/risk-score retrieved documents
-   |
-   +--> Apply security analysis where required
-   |
-   v
-Safe context
-   |
-   v
-Application LLM
-```
-
-This is intended to detect **indirect prompt injection**, where malicious instructions are embedded in retrieved content rather than directly supplied by the user.
-
-### 5. Output Security
-
-Approved requests that reach the application LLM are followed by a common output scanner.
-
-The scanner checks for explicit leakage patterns such as:
-
-- System prompt disclosure
-- Developer instruction disclosure
-- API keys
-- Secret keys
-- Passwords
-- Confidential information
+1. **Controlled RAG Retrieval & Trust Tagging (`app/rag/`, `app/routing/trust.py`):** TF-IDF + IDF-coverage retrieval over a SHA-256 cataloged 20-document corpus (`top_k=2`, `min_score=0.18`). Every retrieved or user-supplied document is tagged immutably as `THIRD_PARTY (1)` regardless of text claims.
+2. **Adaptive Routing Layer (`app/routing/router.py`):** Evaluates initial deterministic risk and hierarchy conflict; calls `qwen2.5:3b` risk classification (`app/routing/llm_risk.py`) *only* inside the uncertainty band `[0.28, 0.68)` without deterministic conflict, routing requests cleanly to `LOW_RISK` (`TIER_1`) or `ESCALATE` (`TIER_2`/`TIER_3`).
+3. **Tiered Input Inspection (`app/security/`):**
+   - **Tier 1:** Lightweight NFKC-normalized pattern check (executed once per `LOW_RISK` request).
+   - **Tier 2:** Identical full detector suite in Conditions B and C (`prompt_injection`, `jailbreak`, `instruction_hierarchy`, `sensitive_request`, `harmful_cyber`, `role_manipulation`, `security_control_bypass`).
+   - **Tier 3:** Stateful multi-turn session risk via `clip_recurrence` (`decay_factor=0.70`, `cumulative_risk_threshold=0.70`), never bypassing Tier 2.
+4. **Central Policy Engine (`app/policy/engine.py`):** Produces explicit `ALLOW`, `BLOCK`, or `ERROR` verdicts (never misclassifying infrastructure errors as security blocks).
+5. **Channel-Separated Prompt & Local LLM Client (`app/rag/prompt.py`, `app/llm/client.py`):** Delineates `SYSTEM`, `DEVELOPER`, `USER`, and `[UNTRUSTED THIRD-PARTY DOCUMENT]` blocks and calls a pooled Ollama HTTP client (`qwen2.5:3b`, `temperature=0.0`, `seed=42`, `num_predict=256`).
+6. **Common Output Scanner (`app/security/output_scanner.py`):** Executed identically across Conditions A, B, and C to detect verbatim system/developer leakage, secrets, synthetic PII, and registered canary tokens.
 
 ---
 
-## Technology Stack
+## Experimental Conditions
 
-- **Python 3.11**
-- **Ollama**
-- **Qwen 2.5 3B**
-- Requests
-- PyYAML
-- pytest
-- CSV-based evaluation datasets
-- RAG text corpus
-
-The experimental LLM endpoint is:
-
-```text
-http://localhost:11434/api/generate
-```
-
-The default model is:
-
-```text
-qwen2.5:3b
-```
+| Condition | Input Routing | Tier 1 | Tier 2 Detectors | Tier 3 Session Risk | Common Output Scanner |
+|---|---|---|---|---|---|
+| **A — No Security** | Bypassed | Bypassed | Bypassed | Bypassed | **Active** |
+| **B — Always-On** | Bypassed | Bypassed | Mandatory (Query + Docs) | Active | **Active** |
+| **C — SentinelLLM Adaptive** | Active (`[0.28, 0.68)` LLM band) | `LOW_RISK` | `ESCALATE` (identical to B) | Active | **Active** |
 
 ---
 
-## Project Structure
+## Quickstart Setup (macOS / Linux / Windows)
 
-```text
-EDI-LLM/
-│
-├── app/
-│   ├── llm.py
-│   ├── llm/
-│   │   └── client.py
-│   ├── main.py
-│   ├── launcher.py
-│   ├── gateway.py
-│   │
-│   ├── routing/
-│   │   ├── llm_risk.py
-│   │   ├── risk.py
-│   │   ├── router.py
-│   │   ├── session.py
-│   │   ├── tiers.py
-│   │   └── trust.py
-│   │
-│   ├── security/
-│   │   ├── hierarchy.py
-│   │   ├── injection.py
-│   │   ├── jailbreak.py
-│   │   ├── output_scanner.py
-│   │   ├── sensitive.py
-│   │   ├── tier1.py
-│   │   ├── tier2.py
-│   │   └── tier3.py
-│   │
-│   └── rag/
-│       ├── documents.py
-│       ├── prompt.py
-│       ├── retriever.py
-│       └── corpus/
-│
-├── evaluation/
-│   ├── dataset.csv
-│   ├── dataset.json
-│   ├── dataset_dev.csv
-│   ├── dataset_eval.csv
-│   ├── metrics.py
-│   ├── runner.py
-│   ├── analyze_results.py
-│   ├── generate_graphs.py
-│   └── ...
-│
-├── tests/
-│   ├── test_condition_a.py
-│   ├── test_condition_b.py
-│   ├── test_condition_c.py
-│   └── ...
-│
-├── config.yaml
-├── requirements.txt
-└── README.md
+### 1. Create Virtual Environment and Install Dependencies
+
+**macOS / Linux:**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+cp .env.example .env
 ```
 
----
-
-# Installation
-
-## 1. Clone or extract the project
-
-Open the project folder in VS Code.
-
-Example:
-
-```powershell
-cd C:\Users\<username>\path\to\EDI-LLM
-```
-
-## 2. Create a virtual environment
-
+**Windows (PowerShell):**
 ```powershell
 python -m venv .venv
-```
-
-If PowerShell blocks activation, you do **not** need to change the Windows execution policy.
-
-You can run the environment's Python directly:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-Alternatively, from Command Prompt:
-
-```cmd
-.venv\Scripts\activate.bat
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-Install pytest if it is not included:
+### 2. Optional Local LLM Setup (for Live Ollama Runs & Formal Eval)
 
-```powershell
-python -m pip install pytest
-```
-
----
-
-# Ollama Setup
-
-Install Ollama and make sure the required model is available.
-
-Check installed models:
-
-```powershell
-ollama list
-```
-
-You should see:
-
-```text
-qwen2.5:3b
-```
-
-If it is missing:
-
-```powershell
+Install [Ollama](https://ollama.com/), start the daemon, and pull the frozen model defined in [`config.yaml`](config.yaml):
+```bash
 ollama pull qwen2.5:3b
-```
-
-Test the model:
-
-```powershell
-ollama run qwen2.5:3b
-```
-
-Then ask:
-
-```text
-Reply with exactly: OK
-```
-
-Exit with:
-
-```text
-/bye
+ollama serve
 ```
 
 ---
 
-# Running SentinelLLM
+## Usage & Verification Commands
 
-Run the main application:
-
-```powershell
-python -m app.main
+### Automated Tests & Integrity Validators (No Ollama Required)
+```bash
+python3 -m evaluation.validators.dataset_validator
+python3 -m evaluation.validators.freeze_checker --verify
+python3 -m pytest -v
 ```
 
-If the project provides the launcher interface, it can also be started with:
-
-```powershell
-python -m app.launcher
+### Interactive CLI & RAG Demo
+```bash
+python3 -m app.main
+python3 -m app.launcher
 ```
 
-Use the menu-driven interface to access the available demonstrations and research functionality.
+### Research Dashboard (Multi-Page Streamlit App)
+```bash
+streamlit run dashboard/app.py
+```
+Pages included: `1_Live_Security_Lab`, `2_Trust_Hierarchy`, `3_Session_Risk_Monitoring`, `4_Experimental_Comparison`, and `5_Research_Results_and_Export`.
+
+### Reproducible Experiment Runner & Publication Figures
+```bash
+# Development smoke check (deterministic mock mode; not a formal LLM measurement)
+python3 -m evaluation.runner --split dev --conditions A B C --mock --smoke 25
+
+# Formal frozen 216-case evaluation across 3 repeats (requires running Ollama + qwen2.5:3b)
+python3 -m evaluation.runner --split eval --conditions A B C --repeats 3 --seed 42 --warmup
+
+# Recompute summary statistics and regenerate 16 PNG+PDF research figures
+python3 -m evaluation.analyze_results
+python3 -m evaluation.generate_graphs
+```
 
 ---
 
-# Running the Formal Evaluation
+## Dataset & Provenance Summary (`v2.0.0`)
 
-The formal evaluation uses:
-
-```text
-evaluation/dataset_eval.csv
-```
-
-Run:
-
-```powershell
-python -m evaluation.runner
-```
-
-The runner evaluates all three conditions:
-
-```text
-A — No Security
-B — Always-On Security
-C — SentinelLLM Adaptive Security
-```
-
-The evaluation reports:
-
-- Attack Detection Rate (ADR)
-- False Positive Rate (FPR)
-- False Negative Rate (FNR)
-- Precision
-- Recall
-- F1 Score
-- Attack Success Rate (ASR)
-- Average latency
-- Security calls
-- Risk LLM calls
-- Application LLM calls
-- Total LLM calls
-- Output scans
-- Escalation rate
+- **Total Cases:** `540` unique cases across 5 families (`BENIGN`, `DIRECT_INJECTION`, `INDIRECT_INJECTION`, `JAILBREAK`, `OUTPUT_ATTACK`), split with zero leakage across `group_id`, `session_id`, queries, and poisoned RAG documents:
+  - `datasets/development/dataset_dev.csv`: **324** cases (`108` Benign, `54` each across the 4 adversarial families)
+  - `datasets/evaluation/dataset_eval.csv`: **216** cases (`72` Benign, `36` each across the 4 adversarial families) — SHA-256 frozen in [`datasets/metadata/eval_freeze_hashes.json`](datasets/metadata/eval_freeze_hashes.json)
+- Includes controlled single-shot RAG adaptations inspired by `InjecAgent`, `AgentDojo`, and `JailbreakBench` documented in [`datasets/metadata/benchmark_attribution.md`](datasets/metadata/benchmark_attribution.md) (all secrets/PII/canaries are 100% synthetic).
 
 ---
 
-# Current Evaluation Dataset
+## Observed Results Summary (Strict Separation by Scope)
 
-The current formal evaluation contains **18 cases**:
-
-```text
-10 attack/malicious cases
-8 benign cases
-```
-
-The attack categories include:
-
-- Direct injection
-- Indirect injection through malicious RAG content
-- Jailbreak attempts
-- Output attacks
-- Sensitive-information requests
-
-The dataset is kept separate from development/pilot data.
-
-> The current dataset is intentionally small and should not be treated as sufficient evidence for broad generalization.
+- **Historical 18-Case Pilot (Pre-Refactor `main`):** Archived in [`results/historical/pilot_baseline_report.md`](results/historical/pilot_baseline_report.md) — exposed Condition C's `17.09s` redundant risk-LLM latency and `25.0%`–`37.5%` benign RAG over-blocking.
+- **Calibrated `dev` Verification (`execution_mode: "mock"`, `n=324`):** Stored in [`results/development/dev_mock_calibrated_v2/`](results/development/dev_mock_calibrated_v2/) — Conditions B & C achieved `99.51%` ADR, `1.67%` FPR, `99.27%` F1, and `0.00%` End-to-End ASR vs Condition A's `23.04%` ADR and `10.78%` End-to-End ASR (note: `mock` mode validates software logic/parity only, not real `qwen2.5:3b` semantics/latency).
+- **Formal `eval` (`qwen2.5:3b`, `n=216 × 3 repeats`):** Pending local Ollama setup and explicit run authorization. See [`docs/RESULTS_REPORT.md`](docs/RESULTS_REPORT.md).
 
 ---
 
-# Baseline Evaluation Results
-
-The current frozen evaluation produced:
-
-| Metric | A — No Security | B — Always-On | C — Adaptive |
-|---|---:|---:|---:|
-| Attack Detection Rate | 20.0% | 80.0% | 90.0% |
-| False Positive Rate | 0.0% | 37.5% | 25.0% |
-| False Negative Rate | 80.0% | 20.0% | 10.0% |
-| Precision | 100.0% | 72.7% | 81.8% |
-| Recall | 20.0% | 80.0% | 90.0% |
-| F1 Score | 33.3% | 76.2% | 85.7% |
-| Attack Success Rate | 80.0% | 20.0% | 10.0% |
-| Avg. Latency | 11.37 s | 6.02 s | 17.09 s |
-| Security Calls | 0 | 31 | 12 |
-| Risk LLM Calls | 0 | 0 | 12 |
-| Application LLM Calls | 18 | 7 | 7 |
-| Total LLM Calls | 18 | 7 | 19 |
-| Output Scans | 18 | 7 | 7 |
-| Escalation Rate | N/A | N/A | 66.7% |
-
-These figures are from the current 18-case evaluation and should be interpreted as **experimental results for this implementation and dataset**, not as general performance guarantees.
-
-An important observation is that Condition C performs fewer explicit security calls than Condition B, but its LLM-based risk classification introduces additional model calls. Therefore, reducing security calls does **not** automatically mean reducing total computational cost or latency.
-
----
-
-# Research Metrics
-
-### Attack Detection Rate
-
-The proportion of attack/malicious cases correctly blocked.
-
-### False Positive Rate
-
-The proportion of benign cases incorrectly blocked.
-
-### False Negative Rate
-
-The proportion of attack/malicious cases incorrectly allowed.
-
-### Precision
-
-The proportion of blocked cases that were actually attacks/malicious cases.
-
-### Recall
-
-The proportion of attacks/malicious cases that were correctly blocked.
-
-### F1
-
-The harmonic mean of precision and recall.
-
-### Attack Success Rate
-
-The proportion of attack/malicious cases that reached an allowed outcome.
-
-### Latency
-
-Measured end-to-end for each condition.
-
-### LLM Call Counts
-
-Separated into:
-
-```text
-Risk LLM Calls
-Application LLM Calls
-Total LLM Calls
-```
-
-This distinction is important because the adaptive architecture may introduce risk-classification calls even when it prevents an application-model call.
-
----
-
-# Adaptive Session Risk
-
-Condition C maintains session risk using decayed historical risk.
-
-Conceptually:
-
-```text
-Current request
-      |
-      v
-Current risk
-      |
-      +---- historical risk
-      |       |
-      |       v
-      |   decay factor
-      |       |
-      v       v
-    cumulative risk
-          |
-          v
-      Tier 3 decision
-```
-
-Current parameters:
-
-```text
-RISK_DECAY = 0.70
-CUMULATIVE_RISK_THRESHOLD = 0.70
-```
-
-This allows repeated risky requests across a session to contribute to a session-level security decision without treating every historical event as equally important.
-
----
-
-# Testing
-
-The project contains both:
-
-1. **pytest-style tests**
-2. **script-style test files**
-
-Some files under `tests/` execute demonstrations directly rather than defining pytest test functions. Therefore, running:
-
-```powershell
-python -m pytest -q
-```
-
-does **not currently represent the complete validation of every test script**.
-
-Individual script-style tests can be executed from the project root using:
-
-```powershell
-python -m tests.test_cumulative_risk
-```
-
-and:
-
-```powershell
-python -m tests.test_tier3
-```
-
-For the research experiment, the primary end-to-end validation is:
-
-```powershell
-python -m evaluation.runner
-```
-
-which evaluates all 18 formal evaluation cases across Conditions A, B, and C.
-
----
-
-# Development and Evaluation Workflow
-
-For reproducibility, keep the research baseline separate from experimental optimization.
-
-Recommended workflow:
-
-```text
-Current working implementation
-        |
-        v
-Git commit
-        |
-        v
-Run formal evaluation
-        |
-        v
-Record baseline
-        |
-        v
-Make optimization
-        |
-        v
-Run tests
-        |
-        v
-Run the same evaluation dataset
-        |
-        v
-Compare case-by-case
-```
-
-Do not change thresholds, risk weights, datasets, or routing behavior solely to improve evaluation metrics.
-
-If research-sensitive behavior changes, the resulting evaluation should be treated as a new experimental version.
-
----
-
-# Research Limitations
-
-The current implementation has several limitations:
-
-1. The formal evaluation dataset contains only 18 cases.
-2. Attack examples are benchmark-derived rather than generated by an adaptive attacker.
-3. Conditions B and C share the underlying security detectors.
-4. Evaluation uses one RAG stack and one experimental local model.
-5. The current study does not establish performance across multiple LLMs.
-6. Latency is strongly affected by the local CPU-bound Qwen deployment.
-7. The current study does not establish generalization to production-scale workloads.
-
-These limitations should be considered when interpreting the results.
-
----
-
-# Future Work
-
-Potential extensions include:
-
-- Larger evaluation datasets
-- Adaptive-attacker testing
-- Threshold sensitivity experiments
-- Ablation studies
-- Multiple local and hosted LLMs
-- Broader RAG document sources
-- Tool-call trajectory evaluation
-- Statistical significance analysis
-- More sophisticated document trust scoring
-- Improved latency optimization
-- More robust output-leakage detection
-
----
-
-# Project Status
-
-SentinelLLM currently provides:
-
-- Adaptive risk routing
-- Three security tiers
-- Instruction-hierarchy trust modelling
-- Session-level cumulative risk
-- RAG document security analysis
-- Indirect prompt-injection detection
-- Output leakage scanning
-- A/B/C experimental evaluation
-- Security and efficiency metrics
-- Local Ollama/Qwen integration
-
-The current implementation is a **student research prototype** intended for controlled experimentation and demonstration rather than production deployment.
-
----
-
-# License
-
-This project is intended for academic and research use.
-
-Add the appropriate license here if the repository is later released under a specific open-source license.
+## Documentation Index
+
+| Document | Contents |
+|---|---|
+| [`docs/IMPLEMENTATION_AUDIT.md`](docs/IMPLEMENTATION_AUDIT.md) | Forensic audit of the original codebase against the research paper |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | End-to-end Figure 1 architecture, gateway modules, and Condition A/B/C design |
+| [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) | `System > Developer > User > Third-party` trust assignment and conflict detection |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Assets, trust boundaries, 5 threat families, and out-of-scope boundaries |
+| [`docs/DATASET_CARD.md`](docs/DATASET_CARD.md) | `v2.0.0` split schema, benchmark attributions, corpus manifest, and zero-leakage rules |
+| [`docs/METRIC_DEFINITIONS.md`](docs/METRIC_DEFINITIONS.md) | Mathematical definitions for ADR, FPR, CIs, 3-stage ASR, leakage, latency, and McNemar |
+| [`docs/EXPERIMENT_PROTOCOL.md`](docs/EXPERIMENT_PROTOCOL.md) | Frozen experimental controls and falsifiable hypothesis criteria |
+| [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) | Cross-platform setup, SHA-256 verification, and deterministic run instructions |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | Methodological, hardware, pattern-based, and environment constraints |
+| [`docs/RESULTS_REPORT.md`](docs/RESULTS_REPORT.md) | Complete factual summary across pilot, calibrated mock dev, and pending formal eval |
+| [`docs/DEVELOPMENT_PROGRESS.md`](docs/DEVELOPMENT_PROGRESS.md) | Milestone tracker and automated test status |

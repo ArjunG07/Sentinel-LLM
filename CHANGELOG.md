@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `.github/workflows/ci.yml`: Automated GitHub Actions CI across Python 3.11 and 3.12 verifying Ruff checks, bytecode compilation, Pydantic config validation, dataset isolation, frozen SHA-256 hashes, pytest suite, and offline Condition A/B/C smoke run.
+- `docs/ARCHITECTURE.md`, `docs/TRUST_MODEL.md`, `docs/THREAT_MODEL.md`, `docs/DATASET_CARD.md`, `docs/METRIC_DEFINITIONS.md`, `docs/LIMITATIONS.md`, `docs/RESULTS_REPORT.md`: Complete verified research specification, threat/trust models, metric mathematics, and scope-separated results report.
 - `evaluation/generate_graphs.py` & `figures/fig01_architecture_diagram.{png,pdf}`: Rewrote figure suite for 16 publication-quality PNG + PDF figures dynamically parameterized by real experiment manifests, CI bars, and leakage/latency/confusion decompositions.
 - `dashboard/` (`app.py`, `data_loader.py`, `theme.py`, `components/pipeline_view.py`, `pages/1..5`): Modular multi-page Streamlit research dashboard backed strictly by `SentinelGateway` and recorded results with truthful `NOT_EXECUTED` stage traces.
 - `tests/unit/test_milestone8_dashboard_figures.py`: Unit/integration tests for 16-figure PNG/PDF generation, experiment discovery/filtering, and pipeline trace truthfulness.
@@ -33,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `docs/IMPLEMENTATION_AUDIT.md`, `docs/DEVELOPMENT_PROGRESS.md`, `results/historical/`.
 
 ### Changed
+- `README.md` & `docs/DEVELOPMENT_PROGRESS.md`: Updated entry-point documentation, cross-platform installation guides, verified dev-mock/pilot separation, and research documentation index for `research/sentinel-llm-v2`.
 - `app/gateway.py`, `app/routing/router.py`, `app/models/schemas.py`: Eliminated duplicate `tier1_scan` execution on `LOW_RISK` requests and split non-overlapping `routing_ms` vs `tier1_ms`.
 - `app/rag/retriever.py`, `app/security/injection.py`, `app/security/sensitive.py`, `app/routing/risk.py`, `config.yaml`: Indexed document headings instead of taxonomy filenames, fixed padded Base64 regex matching, calibrated sequential Tier 2 execution (`concurrent_execution: false`), and added PII/obfuscation parity.
 - `evaluation/metrics.py`, `evaluation/runner.py`, `evaluation/analyze_results.py`, `evaluation/run_experiment.py`: Implemented reproducible CLI runner with SHA-256 manifests, error coverage accounting, output leakage metrics, p50/p95 latencies, Wilson 95% CIs, and paired McNemar B vs C comparison.
