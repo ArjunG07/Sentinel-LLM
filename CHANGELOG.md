@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `evaluation/validators/freeze_checker.py` & `datasets/metadata/eval_freeze_hashes.json`: Immutable SHA-256 freeze manifest covering `config.yaml`, `dataset_eval.csv/.json`, and all 20 corpus documents.
+- `tests/integration/test_gateway_parity.py`, `tests/regression/test_regression_pipeline.py`: Integration parity, session isolation, freeze-gate, and audit-regression tests.
+- `docs/EXPERIMENT_PROTOCOL.md`, `docs/REPRODUCIBILITY.md`: Controlled A/B/C protocol and macOS/Windows/Linux reproduction guides.
 - `datasets/` (`v2.0.0`, 540 cases: 324 dev / 216 eval): Group-isolated research dataset covering all 5 experimental families, multi-turn escalation sessions, synthetic canaries, and `InjecAgent`/`AgentDojo`/`JailbreakBench` adaptations with `benchmark_attribution.md`.
 - `evaluation/build_datasets.py`, `evaluation/validators/dataset_validator.py`, `evaluation/profile_dev.py`: Automated dataset builder, split-isolation validator, and dev-only profiler.
 - `tests/unit/test_milestone6_dataset.py`: Automated tests validating dataset integrity, family coverage, and split isolation.
