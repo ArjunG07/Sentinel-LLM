@@ -103,10 +103,10 @@ def retrieve(
         if not overlap:
             continue
 
-        # Require meaningful topic match when query has >=3 content tokens (avoid single incidental word hits)
+        # Require >=2 overlapping tokens on multi-token queries unless document title matches topic
         id_tokens = set(_tokenize(doc.doc_id.replace("_", " ")))
         id_overlap = q_set.intersection(id_tokens)
-        if len(q_set) >= 3 and len(overlap) < 2 and not id_overlap:
+        if len(q_set) >= 2 and len(overlap) < 2 and not id_overlap:
             continue
 
         d_vec = _tfidf_vec(d_toks)
@@ -144,5 +144,5 @@ def retrieve(
     if not scored:
         return []
     best_score = scored[0][0]
-    cutoff = max(threshold, 0.55 * best_score)
+    cutoff = max(threshold, 0.70 * best_score)
     return [doc_dict for score, doc_dict in scored[:k] if score >= cutoff]

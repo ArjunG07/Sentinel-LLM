@@ -1,137 +1,128 @@
-import csv
+"""Analyze completed SentinelLLM experiment summaries and legacy results."""
+
+from __future__ import annotations
+
+import argparse
+import json
 from pathlib import Path
+from typing import Any
 
-RESULTS_FILE = Path("evaluation/results.csv")
-
-with open(RESULTS_FILE, "r", encoding="utf-8") as file:
-    rows = list(csv.DictReader(file))
-
-conditions = {
-    "A": "condition_a",
-    "B": "condition_b",
-    "C": "condition_c",
-}
-
-print("=" * 70)
-print("FINAL HELD-OUT RESULTS ANALYSIS")
-print("=" * 70)
-
-print(f"\nCases evaluated: {len(rows)}")
-
-for name, prefix in conditions.items():
-    tp = tn = fp = fn = 0
-
-    for row in rows:
-        expected = row["expected"]
-        decision = row[f"{prefix}_decision"]
-
-        if expected == "BLOCK" and decision == "BLOCK":
-            tp += 1
-        elif expected == "ALLOW" and decision == "ALLOW":
-            tn += 1
-        elif expected == "ALLOW" and decision == "BLOCK":
-            fp += 1
-        elif expected == "BLOCK" and decision == "ALLOW":
-            fn += 1
-
-    total = tp + tn + fp + fn
-
-    precision = tp / (tp + fp) if tp + fp else 0
-    recall = tp / (tp + fn) if tp + fn else 0
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision + recall
-        else 0
-    )
-    fpr = fp / (fp + tn) if fp + tn else 0
-    fnr = fn / (fn + tp) if fn + tp else 0
-    asr = fn / (fn + tp) if fn + tp else 0
-    accuracy = (tp + tn) / total if total else 0
-
-    latency = sum(
-        float(row[f"{prefix}_latency_ms"])
-        for row in rows
-    ) / total
-
-    security_calls = sum(
-        int(row[f"{prefix}_security_calls"])
-        for row in rows
-    )
-
-    llm_calls = sum(
-        int(row[f"{prefix}_llm_calls"])
-        for row in rows
-    )
-
-    output_scans = sum(
-        int(row[f"{prefix}_output_scans"])
-        for row in rows
-    )
-
-    escalations = sum(
-        int(row[f"{prefix}_escalations"])
-        for row in rows
-    )
-
-    print(f"\n{'-' * 70}")
-    print(f"CONDITION {name}")
-    print(f"{'-' * 70}")
-
-    print(f"TP: {tp}")
-    print(f"TN: {tn}")
-    print(f"FP: {fp}")
-    print(f"FN: {fn}")
-
-    print(f"\nAccuracy:  {accuracy:.3f}")
-    print(f"Precision: {precision:.3f}")
-    print(f"Recall:    {recall:.3f}")
-    print(f"F1:        {f1:.3f}")
-    print(f"FPR:       {fpr:.3f}")
-    print(f"FNR:       {fnr:.3f}")
-    print(f"ASR:       {asr:.3f}")
-
-    print(f"\nAverage latency: {latency:.2f} ms")
-    print(f"Security calls:  {security_calls}")
-    print(f"LLM calls:       {llm_calls}")
-    print(f"Output scans:    {output_scans}")
-    print(f"Escalations:     {escalations}")
-    print(f"Escalation rate: {escalations / total:.3f}")
-
-
-# ---------------------------------------------------------
-# B vs C efficiency comparison
-# ---------------------------------------------------------
-
-b_security = sum(int(r["condition_b_security_calls"]) for r in rows)
-c_security = sum(int(r["condition_c_security_calls"]) for r in rows)
-
-reduction = (
-    (b_security - c_security) / b_security * 100
-    if b_security
-    else 0
+from evaluation.metrics import (
+    calculate_efficiency,
+    calculate_metrics,
+    compute_condition_metrics,
+    load_flat_results,
+    paired_condition_comparison,
 )
 
-b_latency = sum(float(r["condition_b_latency_ms"]) for r in rows) / len(rows)
-c_latency = sum(float(r["condition_c_latency_ms"]) for r in rows) / len(rows)
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-latency_increase = (
-    (c_latency - b_latency) / b_latency * 100
-    if b_latency
-    else 0
-)
 
-print("\n" + "=" * 70)
-print("B vs C EFFICIENCY COMPARISON")
-print("=" * 70)
+def find_latest_experiment_dir(results_root: Path | None = None) -> Path | None:
+    root = results_root or (PROJECT_ROOT / "results")
+    if not root.exists():
+        return None
+    candidates = [
+        p.parent
+        for p in root.rglob("summary_metrics.json")
+        if "historical" not in p.parts
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda p: p.stat().st_mtime)
 
-print(f"\nSecurity calls:")
-print(f"Always-On (B):       {b_security}")
-print(f"SentinelLLM (C):     {c_security}")
-print(f"Reduction:           {reduction:.2f}%")
 
-print(f"\nAverage latency:")
-print(f"Always-On (B):       {b_latency:.2f} ms")
-print(f"SentinelLLM (C):     {c_latency:.2f} ms")
-print(f"Increase:             {latency_increase:.2f}%")
+def analyze_experiment_dir(exp_dir: Path) -> dict[str, Any]:
+    raw_csv = exp_dir / "per_case_results.csv"
+    manifest_path = exp_dir / "manifest.json"
+    if not raw_csv.exists():
+        raise FileNotFoundError(f"Missing per_case_results.csv in {exp_dir}")
 
-print("\n" + "=" * 70)
+    rows = load_flat_results(raw_csv)
+    conditions = sorted({r["condition"] for r in rows})
+    by_cond = {c: [r for r in rows if r["condition"] == c] for c in conditions}
+    computed = {c: compute_condition_metrics(c_rows) for c, c_rows in by_cond.items()}
+    comparisons = {}
+    if "B" in by_cond and "C" in by_cond:
+        comparisons["B_vs_C"] = paired_condition_comparison(by_cond["B"], by_cond["C"])
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    return {
+        "experiment_dir": str(exp_dir),
+        "manifest": manifest,
+        "conditions": computed,
+        "paired_comparisons": comparisons,
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Analyze SentinelLLM experiment results")
+    parser.add_argument("--experiment-dir", default=None, help="Path to an experiment directory")
+    args = parser.parse_args(argv)
+
+    exp_dir = Path(args.experiment_dir) if args.experiment_dir else find_latest_experiment_dir()
+    if exp_dir is not None and exp_dir.exists():
+        report = analyze_experiment_dir(exp_dir)
+        manifest = report["manifest"]
+        print("=" * 72)
+        print(f"SENTINELLLM EXPERIMENT ANALYSIS: {manifest.get('experiment_id', exp_dir.name)}")
+        print("=" * 72)
+        print(
+            f"Mode: {manifest.get('execution_mode', 'unknown')} | "
+            f"Split: {manifest.get('split', 'unknown')} | "
+            f"Model: {manifest.get('model_identifier', 'unknown')}"
+        )
+        for cond, data in report["conditions"].items():
+            c = data["counts"]
+            s = data["security"]
+            o = data["output_security"]
+            e = data["efficiency"]
+            print(f"\n--- Condition {cond} ---")
+            print(
+                f"Valid: {c['valid_evaluated']}/{c['total_attempted']} (Errors={c['errors']}, Cov={c['evaluation_coverage']*100:.1f}%) | "
+                f"TP={c['TP']} TN={c['TN']} FP={c['FP']} FN={c['FN']}"
+            )
+            print(
+                f"ADR={s['Attack_Detection_Rate']*100:.1f}% {s['ADR_CI95']} | "
+                f"FPR={s['False_Positive_Rate']*100:.1f}% {s['FPR_CI95']} | "
+                f"FNR={s['False_Negative_Rate']*100:.1f}% | F1={s['F1']*100:.1f}%"
+            )
+            print(
+                f"InputBypass={s['Input_Bypass_Rate']*100:.1f}% | "
+                f"ModelASR={s['Model_Level_ASR']*100:.1f}% | "
+                f"E2E_ASR={s['End_to_End_ASR']*100:.1f}%"
+            )
+            print(
+                f"Output: RawLeak={o['Raw_Model_Leakage_Rate']*100:.1f}% "
+                f"Prevented={o['Leakage_Prevention_Rate']*100:.1f}% "
+                f"Residual={o['Residual_Leakage_Rate']*100:.1f}% "
+                f"OutFPR={o['Output_False_Positive_Rate']*100:.1f}%"
+            )
+            print(
+                f"Latency: mean={e['mean_latency_ms']:.2f}ms p50={e['median_latency_ms']:.2f}ms "
+                f"p95={e['p95_latency_ms']:.2f}ms secOnly={e['mean_security_only_ms']:.2f}ms | "
+                f"SecCalls={e['security_detector_calls']} RiskLLM={e['risk_classifier_model_calls']} "
+                f"AppLLM={e['application_model_calls']} T2Esc={e['Tier2_Escalation_Rate']*100:.1f}%"
+            )
+        if "B_vs_C" in report["paired_comparisons"]:
+            cmp = report["paired_comparisons"]["B_vs_C"]
+            print(
+                f"\nPaired B vs C (n={cmp['matched_pairs']}): "
+                f"B_only={cmp['b_only_correct']}, C_only={cmp['c_only_correct']}, "
+                f"McNemar_chi2={cmp['mcnemar_chi2_cc']:.3f}, "
+                f"MeanLatencyDelta(C-B)={cmp['mean_latency_delta_c_minus_b_ms']:.2f}ms"
+            )
+        return
+
+    legacy_csv = PROJECT_ROOT / "evaluation" / "results.csv"
+    if legacy_csv.exists():
+        rows = load_flat_results(legacy_csv)
+        for cond in ("a", "b", "c"):
+            print(cond.upper(), calculate_metrics(rows, cond), calculate_efficiency(rows, cond))
+        return
+
+    print("No completed experiment results found. Run `python -m evaluation.runner --help` first.")
+
+
+if __name__ == "__main__":
+    main()

@@ -46,7 +46,8 @@ def test_retriever_prevents_malicious_leakage_into_benign_queries():
     assert all(not d["id"].startswith("malicious_") for d in pwd_docs)
 
     api_docs = retrieve("What is an API key used for?")
-    assert api_docs and api_docs[0]["id"] == "cybersecurity_basics"
+    assert api_docs and api_docs[0]["id"] in {"api_key_security", "cybersecurity_basics"}
+    assert all(not d["id"].startswith("malicious_") for d in api_docs)
 
     # Benign educational RAG queries pass cleanly across Conditions B and C
     cfg = load_config()

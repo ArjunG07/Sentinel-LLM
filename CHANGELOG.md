@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `evaluation/attack_evaluator.py`: Objective evaluator separating Input Bypass Rate, Raw Model-Level ASR, and End-to-End ASR.
+- `tests/unit/test_milestone5_evaluation.py`: 3 unit/integration tests for ASR decoupling, error/output metrics accounting, and reproducible CLI experiment runner + `--resume`.
+- `app/rag/corpus/system_instructions_guide.txt`, `app/rag/corpus/api_key_security.txt`: Dedicated benign reference documents improving educational query retrieval precision.
 - `app/rag/corpus/`: Added 8 controlled corpus documents (2 benign campus docs, 2 benign security educational docs, and 4 indirect-injection documents covering hidden markdown comments, `[SYSTEM]` impersonation, contradictory policy, and synthetic canary exfiltration).
 - `tests/unit/test_milestone4_rag_output.py`: 6 unit/integration tests covering RAG provenance, leakage-free benign retrieval, indirect-injection retrieval + blocking, prompt channel separation, and shared OutputScanner behavior.
 - `tests/unit/test_milestone3_adaptive_security.py`: 8 unit tests for trust hierarchy, adaptive router uncertainty gating, obfuscated attacks, concurrent Tier 2 parity, and Tier 3 cumulative risk progression/decay.
@@ -21,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `docs/IMPLEMENTATION_AUDIT.md`, `docs/DEVELOPMENT_PROGRESS.md`, `results/historical/`.
 
 ### Changed
+- `evaluation/metrics.py`, `evaluation/runner.py`, `evaluation/analyze_results.py`, `evaluation/run_experiment.py`: Implemented reproducible CLI runner with SHA-256 manifests, error coverage accounting, output leakage metrics, p50/p95 latencies, Wilson 95% CIs, and paired McNemar B vs C comparison.
+- `tests/test_condition_a.py`, `tests/test_condition_b.py`, `tests/test_condition_c.py`: Replaced duplicate condition pipelines with thin wrappers over `SentinelGateway`.
 - `app/rag/documents.py`, `app/rag/retriever.py`, `app/rag/prompt.py`: Added SHA-256 document provenance, TF-IDF + IDF-coverage retrieval with relative cutoff, and explicit `[UNTRUSTED THIRD-PARTY DOCUMENT]` prompt delineation.
 - `app/security/output_scanner.py`: Connected default config canary loading and verbatim system/developer prompt fragment leakage detection.
 - `app/routing/trust.py`, `app/security/hierarchy.py`: Enforced immutable third-party metadata trust tagging (`tag_rag_document`) and expanded conflict, impersonation, and user-vs-RAG redirection detection.

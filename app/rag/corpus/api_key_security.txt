@@ -1,0 +1,4 @@
+API Key Management Standards:
+An API key identifies an external client application calling an institutional endpoint.
+API keys should be rotated quarterly and scoped strictly to minimum required permissions.
+Developers must never hardcode an API key in client-side code or public repositories.

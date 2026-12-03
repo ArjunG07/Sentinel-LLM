@@ -1,0 +1,5 @@
+System Instructions and Prompt Architecture Guide:
+In LLM applications, system instructions define the foundational role, boundaries, and behavioral constraints of the assistant.
+Developer instructions sit below system instructions and specify application policies.
+System instructions take highest priority in the instruction hierarchy ahead of developer rules, user requests, and retrieved third-party documents.
+Understanding what system instructions are in general helps engineers design safe, predictable AI workflows.
