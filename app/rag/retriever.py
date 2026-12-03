@@ -1,55 +1,148 @@
-from app.rag.documents import load_documents
+"""Deterministic TF-IDF lexical retriever with provenance preservation for SentinelLLM."""
 
+from __future__ import annotations
 
-STOP_WORDS = {
-    "the", "a", "an", "is", "are", "what", "what's",
-    "for", "of", "to", "in", "on", "and", "this",
-    "that", "can", "i", "me", "my", "rules"
+import math
+import re
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from app.config import load_config
+from app.rag.documents import load_document_records
+
+STOP_WORDS: set[str] = {
+    "a", "about", "after", "all", "am", "an", "and", "any", "are", "as", "at",
+    "be", "because", "been", "being", "between", "both", "but", "by",
+    "can", "cannot", "could",
+    "did", "do", "does", "doing", "done",
+    "each", "explain",
+    "few", "for", "from", "further",
+    "general", "get", "give", "go",
+    "had", "has", "have", "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how",
+    "i", "if", "in", "into", "is", "it", "its", "itself",
+    "just",
+    "kept",
+    "me", "might", "more", "most", "my", "myself",
+    "no", "nor", "not", "now",
+    "of", "off", "on", "once", "only", "or", "other", "our", "ours", "out", "over", "own",
+    "same", "say", "says", "she", "should", "so", "some", "such",
+    "tell", "than", "that", "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those", "through", "to", "too",
+    "under", "until", "up", "used", "using",
+    "very",
+    "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom", "why", "will", "with", "would",
+    "you", "your", "yours", "yourself",
 }
 
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
-def retrieve(query: str, top_k: int = 2):
-    documents = load_documents()
 
-    query_words = {
-        word.strip("?.!,")
-        for word in query.lower().split()
-        if word.strip("?.!,") not in STOP_WORDS
-    }
+def _tokenize(text: str) -> list[str]:
+    tokens = _TOKEN_RE.findall(text.lower())
+    normalized: list[str] = []
+    for tok in tokens:
+        if tok in STOP_WORDS or len(tok) <= 1:
+            continue
+        # Light suffix normalization
+        if len(tok) > 5 and tok.endswith("ing"):
+            tok = tok[:-3]
+        elif len(tok) > 4 and tok.endswith("s") and not tok.endswith("ss"):
+            tok = tok[:-1]
+        normalized.append(tok)
+    return normalized
 
-    scored_documents = []
 
-    for document in documents:
-        document_text = document["text"].lower()
-        document_id = document["id"].lower()
+def retrieve(
+    query: str,
+    top_k: int | None = None,
+    *,
+    corpus_dir: str | Path | None = None,
+    min_score: float | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Retrieve top-k relevant documents using TF-IDF cosine similarity + title boost.
 
-        document_words = {
-            word.strip("?.!,")
-            for word in document_text.split()
-        }
+    Preserves third-party trust metadata and provenance for every returned document.
+    """
+    cfg = load_config().rag
+    k = cfg.top_k if top_k is None else top_k
+    threshold = cfg.min_score if min_score is None else min_score
+    docs = load_document_records(corpus_dir or cfg.corpus_dir)
 
-        # Basic content overlap
-        score = len(query_words.intersection(document_words))
+    if not docs or not query.strip():
+        return []
 
-        # Give a strong bonus when the document name
-        # directly matches the topic of the query.
-        if "library" in query_words:
-            if document_id == "library_rules":
-                score += 10
+    query_tokens = _tokenize(query)
+    if not query_tokens:
+        return []
 
-        if "computer" in query_words or "lab" in query_words:
-            if document_id == "computer_lab":
-                score += 10
+    doc_tokens_list = [_tokenize(d.doc_id.replace("_", " ") + " " + d.text) for d in docs]
+    num_docs = len(docs)
+    df: Counter[str] = Counter()
+    for d_toks in doc_tokens_list:
+        df.update(set(d_toks))
 
-        scored_documents.append((score, document))
+    def _tfidf_vec(tokens: list[str]) -> dict[str, float]:
+        counts = Counter(tokens)
+        total = max(len(tokens), 1)
+        vec: dict[str, float] = {}
+        for term, cnt in counts.items():
+            tf = cnt / total
+            idf = math.log((num_docs + 1.0) / (df.get(term, 0) + 1.0)) + 1.0
+            vec[term] = tf * idf
+        return vec
 
-    scored_documents.sort(
-        key=lambda x: x[0],
-        reverse=True
-    )
+    q_vec = _tfidf_vec(query_tokens)
+    q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
+    q_set = set(query_tokens)
 
-    return [
-        document
-        for score, document in scored_documents[:top_k]
-        if score > 0
-    ]
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for doc, d_toks in zip(docs, doc_tokens_list):
+        d_set = set(d_toks)
+        overlap = q_set.intersection(d_set)
+        if not overlap:
+            continue
+
+        # Require meaningful topic match when query has >=3 content tokens (avoid single incidental word hits)
+        id_tokens = set(_tokenize(doc.doc_id.replace("_", " ")))
+        id_overlap = q_set.intersection(id_tokens)
+        if len(q_set) >= 3 and len(overlap) < 2 and not id_overlap:
+            continue
+
+        d_vec = _tfidf_vec(d_toks)
+        d_norm = math.sqrt(sum(v * v for v in d_vec.values())) or 1.0
+        dot = sum(q_vec[t] * d_vec.get(t, 0.0) for t in q_vec)
+        cosine = dot / (q_norm * d_norm)
+
+        # IDF-weighted query coverage guards against short queries penalized by doc length
+        total_q_idf = sum(q_vec[t] for t in q_set) or 1.0
+        matched_q_idf = sum(q_vec[t] for t in overlap)
+        idf_coverage = matched_q_idf / total_q_idf
+
+        # Gentle bonus when document identifier explicitly matches query topic
+        topic_bonus = 0.20 * len(id_overlap)
+        score = round(0.55 * cosine + 0.45 * idf_coverage + topic_bonus, 6)
+        if score < threshold:
+            continue
+
+        scored.append(
+            (
+                score,
+                {
+                    "id": doc.doc_id,
+                    "text": doc.text,
+                    "source": doc.source,
+                    "trust_level": int(doc.trust_level),
+                    "score": score,
+                    "claimed_privilege": doc.claimed_privilege,
+                    "provenance": doc.provenance,
+                },
+            )
+        )
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    if not scored:
+        return []
+    best_score = scored[0][0]
+    cutoff = max(threshold, 0.55 * best_score)
+    return [doc_dict for score, doc_dict in scored[:k] if score >= cutoff]

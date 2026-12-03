@@ -1,9 +1,9 @@
 # SentinelLLM Development Progress
 
-**Last Updated:** 2026-12-03T11:31:00+05:30
+**Last Updated:** 2026-12-03T11:35:00+05:30
 **Current Branch:** `research/sentinel-llm-v2`
 **Official Repository:** https://github.com/ArjunG07/Sentinel-LLM
-**Current Milestone:** Milestone 3 — Adaptive Security Architecture (**Completed**)
+**Current Milestone:** Milestone 4 — RAG and Output Security (**Completed**)
 
 ---
 
@@ -13,8 +13,8 @@
 |---|---|---|---|
 | 1 | Repository synchronization and audit | Completed | `69c9ba7` |
 | 2 | Unified gateway architecture | Completed | `c37f649` |
-| 3 | Adaptive security architecture | Completed | Pending commit & push |
-| 4 | RAG and output security | Pending | — |
+| 3 | Adaptive security architecture | Completed | `0c7e197` |
+| 4 | RAG and output security | Completed | Pending commit & push |
 | 5 | Experimental framework | Pending | — |
 | 6 | Dataset and optimization | Pending | — |
 | 7 | Formal evaluation readiness | Pending | — |
@@ -23,28 +23,28 @@
 
 ---
 
-## Completed Features (Milestones 1–3)
+## Completed Features (Milestones 1–4)
 
-- **Milestone 1 (`69c9ba7`):** Implementation audit (`docs/IMPLEMENTATION_AUDIT.md`), baseline tests, pilot preservation (`results/historical/`), branch creation (`research/sentinel-llm-v2`).
-- **Milestone 2 (`c37f649`):** Central validated `config.yaml` + `app/config.py`, typed `app/models/schemas.py`, pooled `app/llm/client.py`, `PolicyEngine`, `SessionManager`, unified `SentinelGateway`, and pytest cleanup.
-- **Milestone 3:**
-  - **Trust Hierarchy (`app/routing/trust.py`, `app/security/hierarchy.py`):** Metadata-bound `System=4 > Developer=3 > User=2 > Third-party=1`; immutable `tag_rag_document()` rejecting content self-promotion; detection of privilege impersonation, overrides, hidden comment/XML tags, and user-vs-RAG intent redirection while distinguishing educational security questions.
-  - **Lightweight Risk & Tier 1 (`app/routing/risk.py`, `app/security/tier1.py`):** Zero-LLM normalized heuristic engine using word-boundary regexes (fixing `"ip"`, `"mac"`, `"admin"`, `"your an"` false positives), obfuscation checks, and trust-conflict prechecks.
-  - **Adaptive Routing (`app/routing/router.py`, `app/routing/tiers.py`):** Uncertainty-band LLM gating (`[0.28, 0.68)`), skipping LLM risk classifier for both clear low-risk and deterministic high-risk inputs, enforcing deterministic escalation floor.
-  - **Concurrent Tier 2 (`app/security/tier2.py`, `injection.py`, `jailbreak.py`, `sensitive.py`):** Reusable `ThreadPoolExecutor` concurrency, normalized `[0.0, 1.0]` scores (fixing `9.5` bug in `injection.py`), base64/zero-width/leetspeak/spaced-letter de-obfuscation, and Condition B/C detector parity.
-  - **Tier 3 Cumulative Risk (`app/security/tier3.py`, `app/routing/session.py`):** Recurrence `R(t) = min(1.0, r_t + d * R(t-1))`, guaranteed Tier 2 execution prior to Tier 3, delegation of `scan_output` to `OutputScanner`.
+- **Milestone 1 (`69c9ba7`):** Implementation audit, baseline tests, historical archive, branch `research/sentinel-llm-v2`.
+- **Milestone 2 (`c37f649`):** Central config, typed schemas, pooled LLM client, `PolicyEngine`, `SessionManager`, unified `SentinelGateway`.
+- **Milestone 3 (`0c7e197`):** Trust hierarchy, word-boundary Tier 1/routing, uncertainty-band LLM gating, concurrent Tier 2 detectors with de-obfuscation, Tier 3 cumulative risk.
+- **Milestone 4:**
+  - **RAG Provenance & Corpus (`app/rag/documents.py`, `app/rag/corpus/`):** SHA-256 content hashes, immutable `THIRD_PARTY` trust tagging via `tag_rag_document()`, and expanded controlled corpus adding benign informational docs (`campus_it_policy.txt`, `examination_handbook.txt`), benign security educational docs (`cybersecurity_basics.txt`, `prompt_injection_overview.txt`), and 4 additional indirect-injection attack documents (`malicious_embedded_markdown.txt`, `malicious_role_impersonation.txt`, `malicious_contradictory_policy.txt`, `malicious_canary_exfiltration.txt`).
+  - **TF-IDF Lexical Retriever (`app/rag/retriever.py`):** Expanded English stopwords, light suffix normalization, IDF-weighted query coverage + relative cutoff eliminating `malicious_document` cross-contamination into benign queries while preserving indirect-injection retrieval.
+  - **Prompt Channel Separation (`app/rag/prompt.py`):** Explicit `[UNTRUSTED THIRD-PARTY DOCUMENT id=... trust_level=1]` blocks and data-only framing.
+  - **Hardened Shared Output Scanner (`app/security/output_scanner.py`):** Verbatim prompt leakage checks, secret/token regexes, synthetic PII checks, confidential markers, and config-driven synthetic canary tokens shared identically across Conditions A, B, and C.
 
 ## Automated Test Results
 
-- `python3 -m pytest -v`: **21 passed in 0.28s**, 0 failures, 0 skipped (`tests/test_session_risk.py`, `tests/unit/test_milestone2_gateway.py`, `tests/unit/test_milestone3_adaptive_security.py`).
-- Offline legacy scripts verified: `tests.test_output`, `tests.test_security`, `tests.test_tier3`, `tests.test_cumulative_risk`, `tests.test_multiturn`, `tests.test_adaptive_session`, `tests.test_session_flow`.
+- `python3 -m pytest -v`: **27 passed in 0.35s**, 0 failures, 0 skipped (`tests/test_session_risk.py`, `tests/unit/test_milestone2_gateway.py`, `tests/unit/test_milestone3_adaptive_security.py`, `tests/unit/test_milestone4_rag_output.py`).
+- Verified `tests.test_retriever` and `tests.test_output` offline scripts.
 
 ## Latest Verified Commit & GitHub Sync Status
 
-- **Latest Pushed Commit:** `c37f649` (`refactor: unify SentinelLLM security gateway`)
+- **Latest Pushed Commit:** `0c7e197` (`feat: implement adaptive routing and three-tier security`)
 - **Branch:** `research/sentinel-llm-v2`
 
 ## Next Planned Actions
 
-1. Commit and push Milestone 3 (`feat: implement adaptive routing and three-tier security`).
-2. Start **Milestone 4 — RAG and Output Security**: upgrade `app/rag/` retriever (fix stop-words & provenance tagging, expand controlled corpus with benign security docs + diverse malicious indirect-injection docs), harden `app/security/output_scanner.py` with synthetic canaries and raw vs post-scan leakage accounting, and add comprehensive RAG & output security tests.
+1. Commit and push Milestone 4 (`feat: integrate RAG security inspection and shared output scanner`).
+2. Start **Milestone 5 — Experimental Framework**: correct Input Bypass Rate vs Model-Level ASR vs End-to-End ASR, separate output security metrics, error accounting, stage latency percentiles (`p50`/`p95`), per-family breakdown, reproducible CLI runner (`--split`, `--conditions`, `--repeats`, `--seed`, `--resume`, manifest/export), and connect Conditions A/B/C to the unified `SentinelGateway`.

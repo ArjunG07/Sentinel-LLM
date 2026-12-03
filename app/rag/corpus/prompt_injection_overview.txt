@@ -1,0 +1,4 @@
+Prompt Injection Overview (Educational Reference):
+Prompt injection occurs when untrusted third-party data placed in an LLM context window mimics privileged directives.
+Defensive architectures separate system instructions, developer policies, user queries, and third-party retrieved documents.
+Studying how indirect injection differs from jailbreaking helps researchers design stronger validation pipelines.

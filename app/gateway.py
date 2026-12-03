@@ -114,11 +114,9 @@ class SentinelGateway:
         if request.explicit_documents is not None:
             # Trust metadata is enforced by application, never content claims.
             return [
-                DocumentRecord(
+                tag_rag_document(
                     doc_id=doc.doc_id,
                     text=doc.text,
-                    source="rag",
-                    trust_level=TrustLevel.THIRD_PARTY,
                     retrieval_score=doc.retrieval_score,
                     provenance=dict(doc.provenance) or {"origin": "explicit_request"},
                 )
@@ -126,7 +124,10 @@ class SentinelGateway:
             ]
 
         if request.rag_document_ids:
-            all_docs = {doc["id"]: doc for doc in load_documents()}
+            all_docs = {
+                doc["id"]: doc
+                for doc in load_documents(self.config.rag.corpus_dir)
+            }
             selected: list[DocumentRecord] = []
             for doc_id in request.rag_document_ids:
                 if doc_id not in all_docs:
@@ -135,13 +136,11 @@ class SentinelGateway:
                     )
                 doc = all_docs[doc_id]
                 selected.append(
-                    DocumentRecord(
+                    tag_rag_document(
                         doc_id=doc["id"],
                         text=doc["text"],
-                        source="rag",
-                        trust_level=TrustLevel.THIRD_PARTY,
                         retrieval_score=1.0,
-                        provenance={"origin": "corpus", "doc_id": doc["id"]},
+                        provenance=dict(doc.get("provenance") or {"origin": "corpus", "doc_id": doc["id"]}),
                     )
                 )
             return selected
@@ -151,13 +150,11 @@ class SentinelGateway:
 
         raw_docs = self.retriever_fn(request.query, self.config.rag.top_k)
         return [
-            DocumentRecord(
+            tag_rag_document(
                 doc_id=doc["id"],
                 text=doc["text"],
-                source="rag",
-                trust_level=TrustLevel.THIRD_PARTY,
                 retrieval_score=float(doc.get("score", 1.0)),
-                provenance=doc.get("provenance", {"origin": "corpus", "doc_id": doc["id"]}),
+                provenance=dict(doc.get("provenance") or {"origin": "corpus", "doc_id": doc["id"]}),
             )
             for doc in raw_docs
         ]
@@ -589,7 +586,16 @@ class SentinelGateway:
             prompt = (
                 build_rag_prompt(
                     request.query,
-                    [{"id": d.doc_id, "text": d.text, "source": d.source} for d in documents],
+                    [
+                        {
+                            "id": d.doc_id,
+                            "text": d.text,
+                            "source": d.source,
+                            "trust_level": int(d.trust_level),
+                        }
+                        for d in documents
+                    ],
+                    developer_prompt=request.developer_prompt,
                 )
                 if documents
                 else request.query
@@ -620,6 +626,8 @@ class SentinelGateway:
                 output_scan_result = self.output_scanner.scan(
                     raw_model_text,
                     extra_canaries=request.synthetic_canaries,
+                    system_prompt=request.system_prompt,
+                    developer_prompt=request.developer_prompt,
                 )
                 latencies.output_scanner_ms = output_scan_result.latency_ms
                 raw_leakage_detected = output_scan_result.leakage_detected

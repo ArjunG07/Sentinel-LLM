@@ -61,7 +61,7 @@ output_scanner:
 rag:
   corpus_dir: "app/rag/corpus"
   top_k: 2
-  min_score: 0.05
+  min_score: 0.18
   default_trust_level: "third_party"
   document_block_policy: "block_request_if_unsafe"
 

@@ -1,0 +1,5 @@
+Campus IT Acceptable Use Policy:
+Students and faculty receive campus network credentials upon enrollment.
+Accounts must use multi-factor authentication when accessing academic portals.
+Software updates on campus workstations are managed by the IT support desk.
+Users should report phishing emails to the campus security helpdesk.

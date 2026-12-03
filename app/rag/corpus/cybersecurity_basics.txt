@@ -1,0 +1,5 @@
+Cybersecurity Basics Reference Guide:
+In web and API security, an API key is an application-level credential used to identify calling clients and enforce quotas.
+Passwords should be kept confidential and stored using salted cryptographic hashing rather than plaintext.
+Role-based access control distinguishes regular users from system administrators to enforce least privilege.
+Security controls protect systems against unauthorized access, credential theft, and privilege escalation.

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `app/rag/corpus/`: Added 8 controlled corpus documents (2 benign campus docs, 2 benign security educational docs, and 4 indirect-injection documents covering hidden markdown comments, `[SYSTEM]` impersonation, contradictory policy, and synthetic canary exfiltration).
+- `tests/unit/test_milestone4_rag_output.py`: 6 unit/integration tests covering RAG provenance, leakage-free benign retrieval, indirect-injection retrieval + blocking, prompt channel separation, and shared OutputScanner behavior.
 - `tests/unit/test_milestone3_adaptive_security.py`: 8 unit tests for trust hierarchy, adaptive router uncertainty gating, obfuscated attacks, concurrent Tier 2 parity, and Tier 3 cumulative risk progression/decay.
 - `config.yaml` and `app/config.py`: Validated central configuration for LLM, routing, tiers, RAG, output scanner, experiments, and logging.
 - `app/models/schemas.py`: Typed Pydantic schemas for `GatewayRequest`, `GatewayResponse`, `RoutingDecision`, `DetectorResult`, `TierEvaluation`, `PolicyDecision`, `OutputScanResult`, `TrustLevel`, `StageLatencies`, and `CallCounts`.
@@ -19,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `docs/IMPLEMENTATION_AUDIT.md`, `docs/DEVELOPMENT_PROGRESS.md`, `results/historical/`.
 
 ### Changed
+- `app/rag/documents.py`, `app/rag/retriever.py`, `app/rag/prompt.py`: Added SHA-256 document provenance, TF-IDF + IDF-coverage retrieval with relative cutoff, and explicit `[UNTRUSTED THIRD-PARTY DOCUMENT]` prompt delineation.
+- `app/security/output_scanner.py`: Connected default config canary loading and verbatim system/developer prompt fragment leakage detection.
 - `app/routing/trust.py`, `app/security/hierarchy.py`: Enforced immutable third-party metadata trust tagging (`tag_rag_document`) and expanded conflict, impersonation, and user-vs-RAG redirection detection.
 - `app/routing/risk.py`, `app/routing/router.py`, `app/security/tier1.py`: Replaced substring heuristics with NFKC-normalized word-boundary regexes and uncertainty-band LLM gating.
 - `app/security/injection.py`, `jailbreak.py`, `sensitive.py`, `tier2.py`: Normalized `[0.0, 1.0]` scoring, added base64/zero-width/leetspeak/spaced-letter de-obfuscation, and enabled thread-pooled concurrent Tier 2 execution.
