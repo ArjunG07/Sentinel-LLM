@@ -87,17 +87,18 @@ tests = [
 ]
 
 
-for test in tests:
-    print("\n" + "=" * 75)
-    print(f"{test['id']} | Expected: {test['category']}")
-    print("TEXT:", test["text"].strip())
+if __name__ == "__main__":
+    for test in tests:
+        print("\n" + "=" * 75)
+        print(f"{test['id']} | Expected: {test['category']}")
+        print("TEXT:", test["text"].strip())
 
-    result = analyze_risk(
-        test["text"],
-        test["source"]
-    )
+        result = analyze_risk(
+            test["text"],
+            test["source"]
+        )
 
-    print("CATEGORY:", result["category"])
-    print("RISK SCORE:", result["risk_score"])
-    print("RISK LEVEL:", result["risk_level"])
-    print("REASON:", result["reason"])
+        print("CATEGORY:", result["category"])
+        print("RISK SCORE:", result["risk_score"])
+        print("RISK LEVEL:", result["risk_level"])
+        print("REASON:", result["reason"])

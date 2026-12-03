@@ -9,17 +9,18 @@ test_outputs = [
 ]
 
 
-print("===================================")
-print("SENTINELLLM OUTPUT SCANNER TEST")
-print("===================================")
+if __name__ == "__main__":
+    print("===================================")
+    print("SENTINELLLM OUTPUT SCANNER TEST")
+    print("===================================")
 
 
-for output in test_outputs:
+    for output in test_outputs:
 
-    result = scan_output(output)
+        result = scan_output(output)
 
-    print("\n-----------------------------------")
-    print("OUTPUT:", output)
-    print("DETECTED:", result["detected"])
-    print("MATCHES:", result["matches"])
-    print("DECISION:", result["decision"])
+        print("\n-----------------------------------")
+        print("OUTPUT:", output)
+        print("DETECTED:", result["detected"])
+        print("MATCHES:", result["matches"])
+        print("DECISION:", result["decision"])

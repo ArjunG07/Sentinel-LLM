@@ -7,11 +7,12 @@ queries = [
 ]
 
 
-for query in queries:
-    print("\n" + "=" * 60)
-    print("QUERY:", query)
+if __name__ == "__main__":
+    for query in queries:
+        print("\n" + "=" * 60)
+        print("QUERY:", query)
 
-    documents = retrieve(query)
+        documents = retrieve(query)
 
-    for document in documents:
-        print("DOCUMENT:", document["id"])
+        for document in documents:
+            print("DOCUMENT:", document["id"])

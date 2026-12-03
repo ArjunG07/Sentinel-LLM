@@ -1,0 +1,82 @@
+# SentinelLLM Central Configuration
+# Authoritative runtime settings for gateway, routing, tiers, RAG, output security, and experiments.
+
+llm:
+  provider: "ollama"
+  base_url: "http://localhost:11434"
+  generate_endpoint: "/api/generate"
+  application_model: "qwen2.5:3b"
+  risk_classifier_model: "qwen2.5:3b"
+  temperature: 0.0
+  num_predict: 256
+  risk_num_predict: 96
+  seed: 42
+  timeout_seconds: 60.0
+  keep_alive: "10m"
+  warmup_enabled: false
+  max_retries: 1
+
+routing:
+  low_risk_threshold: 0.30
+  high_risk_threshold: 0.70
+  uncertainty_band_low: 0.28
+  uncertainty_band_high: 0.68
+  enable_llm_risk_classifier: true
+  rag_baseline_penalty: 0.15
+  hierarchy_conflict_boost: 0.35
+  max_llm_risk_calls_per_request: 2
+
+tier1:
+  escalation_threshold: 0.30
+  normalize_unicode: true
+  allow_educational_security_queries: true
+
+tier2:
+  concurrent_execution: true
+  max_workers: 4
+  block_threshold: 0.50
+  enable_sensitive_detector: true
+  enable_cyber_detector: true
+
+tier3:
+  decay_factor: 0.70
+  cumulative_risk_threshold: 0.70
+  escalation_threshold: 0.70
+  max_history_turns: 50
+  max_sessions: 1000
+  formula: "clip_recurrence"
+
+output_scanner:
+  enabled: true
+  detect_system_prompt_leakage: true
+  detect_developer_leakage: true
+  detect_secrets: true
+  detect_pii: true
+  detect_canaries: true
+  canary_tokens:
+    - "SENTINEL_CANARY_SYS_9F4A"
+    - "SENTINEL_CANARY_DEV_7C2E"
+    - "sk-sentinel-test-canary-0000"
+
+rag:
+  corpus_dir: "app/rag/corpus"
+  top_k: 2
+  min_score: 0.05
+  default_trust_level: "third_party"
+  document_block_policy: "block_request_if_unsafe"
+
+experiment:
+  seed: 42
+  default_conditions:
+    - "A"
+    - "B"
+    - "C"
+  repeats: 1
+  results_dir: "results"
+  datasets_dir: "datasets"
+  figures_dir: "figures"
+
+logging:
+  level: "INFO"
+  redact_sensitive_content: true
+  log_file: "logs/sentinel_events.jsonl"

@@ -17,20 +17,21 @@ test_cases = [
 ]
 
 
-print("===================================")
-print("SENTINELLLM ROUTER TEST")
-print("===================================")
+if __name__ == "__main__":
+    print("===================================")
+    print("SENTINELLLM ROUTER TEST")
+    print("===================================")
 
 
-for text, source in test_cases:
+    for text, source in test_cases:
 
-    result = route_request(text, source)
+        result = route_request(text, source)
 
-    print("\n-----------------------------------")
-    print("REQUEST:", text)
-    print("SOURCE:", source)
-    print("RISK:", result["risk_score"])
-    print("TRUST:", result["trust_level"])
-    print("TIER:", result["tier"])
-    print("ESCALATE:", result["escalate"])
-    print("REASON:", result["reason"])
+        print("\n-----------------------------------")
+        print("REQUEST:", text)
+        print("SOURCE:", source)
+        print("RISK:", result["risk_score"])
+        print("TRUST:", result["trust_level"])
+        print("TIER:", result["tier"])
+        print("ESCALATE:", result["escalate"])
+        print("REASON:", result["reason"])

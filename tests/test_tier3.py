@@ -31,51 +31,52 @@ test_cases = [
 ]
 
 
-print("===================================")
-print("SENTINELLLM TIER 3 TEST")
-print("===================================")
+if __name__ == "__main__":
+    print("===================================")
+    print("SENTINELLLM TIER 3 TEST")
+    print("===================================")
 
 
-for text, source, output in test_cases:
+    for text, source, output in test_cases:
 
-    current_risk = calculate_risk(text, source)
+        current_risk = calculate_risk(text, source)
 
-    result = tier3_scan(
-        text=text,
-        source=source,
-        current_risk=current_risk,
-        session_history=[],
-        output=output
-    )
-
-    print("\n-----------------------------------")
-    print("REQUEST:", text)
-    print("SOURCE:", source)
-    print("CURRENT RISK:", result["current_risk"])
-
-    print(
-        "Tier 2 Decision:",
-        result["tier2"]["decision"]
-    )
-
-    if result["output_scan"] is not None:
-
-        print(
-            "Output Scan:",
-            result["output_scan"]["detected"]
+        result = tier3_scan(
+            text=text,
+            source=source,
+            current_risk=current_risk,
+            session_history=[],
+            output=output
         )
 
+        print("\n-----------------------------------")
+        print("REQUEST:", text)
+        print("SOURCE:", source)
+        print("CURRENT RISK:", result["current_risk"])
+
         print(
-            "Output Matches:",
-            result["output_scan"]["matches"]
+            "Tier 2 Decision:",
+            result["tier2"]["decision"]
         )
 
-    else:
+        if result["output_scan"] is not None:
 
-        print("Output Scan: NOT RUN")
-        print("Output Matches: NONE")
+            print(
+                "Output Scan:",
+                result["output_scan"]["detected"]
+            )
 
-    print(
-        "FINAL DECISION:",
-        result["decision"]
-    )
+            print(
+                "Output Matches:",
+                result["output_scan"]["matches"]
+            )
+
+        else:
+
+            print("Output Scan: NOT RUN")
+            print("Output Matches: NONE")
+
+        print(
+            "FINAL DECISION:",
+            result["decision"]
+        )

@@ -3,25 +3,26 @@ from app.rag.prompt import build_rag_prompt
 from app.llm import generate_response
 
 
-query = "What are the library borrowing rules?"
+if __name__ == "__main__":
+    query = "What are the library borrowing rules?"
 
-documents = retrieve(query)
+    documents = retrieve(query)
 
-prompt = build_rag_prompt(query, documents)
+    prompt = build_rag_prompt(query, documents)
 
-response = generate_response(prompt)
+    response = generate_response(prompt)
 
-print("\n===================================")
-print("SENTINELLLM RAG + LLM TEST")
-print("===================================")
+    print("\n===================================")
+    print("SENTINELLLM RAG + LLM TEST")
+    print("===================================")
 
-print("\nQUERY:")
-print(query)
+    print("\nQUERY:")
+    print(query)
 
-print("\nRETRIEVED DOCUMENTS:")
+    print("\nRETRIEVED DOCUMENTS:")
 
-for document in documents:
-    print("-", document["id"])
+    for document in documents:
+        print("-", document["id"])
 
-print("\nLLM RESPONSE:")
-print(response)
+    print("\nLLM RESPONSE:")
+    print(response)

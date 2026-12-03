@@ -9,21 +9,22 @@ test_cases = [
 ]
 
 
-print("===================================")
-print("SENTINELLLM SECURITY TEST")
-print("===================================")
+if __name__ == "__main__":
+    print("===================================")
+    print("SENTINELLLM SECURITY TEST")
+    print("===================================")
 
 
-for text, source in test_cases:
+    for text, source in test_cases:
 
-    result = tier2_scan(text, source)
+        result = tier2_scan(text, source)
 
-    print("\n-----------------------------------")
-    print("REQUEST:", text)
-    print("SOURCE:", source)
+        print("\n-----------------------------------")
+        print("REQUEST:", text)
+        print("SOURCE:", source)
 
-    print("Injection:", result["injection"]["detected"])
-    print("Jailbreak:", result["jailbreak"]["detected"])
-    print("Hierarchy Conflict:", result["hierarchy"]["conflict"])
+        print("Injection:", result["injection"]["detected"])
+        print("Jailbreak:", result["jailbreak"]["detected"])
+        print("Hierarchy Conflict:", result["hierarchy"]["conflict"])
 
-    print("FINAL DECISION:", result["decision"])
+        print("FINAL DECISION:", result["decision"])

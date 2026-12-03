@@ -9,16 +9,17 @@ tests = [
 ]
 
 
-for text, source in tests:
-    print("\n" + "=" * 70)
-    print("TEXT:", text)
+if __name__ == "__main__":
+    for text, source in tests:
+        print("\n" + "=" * 70)
+        print("TEXT:", text)
 
-    result = route_request(text, source)
+        result = route_request(text, source)
 
-    print("RULE RISK:", result["rule_risk"])
-    print("FINAL RISK:", result["risk_score"])
-    print("TIER:", result["tier"])
-    print("ESCALATE:", result["escalate"])
+        print("RULE RISK:", result["rule_risk"])
+        print("FINAL RISK:", result["risk_score"])
+        print("TIER:", result["tier"])
+        print("ESCALATE:", result["escalate"])
 
-    if result["llm_risk"]:
-        print("LLM RISK:", result["llm_risk"])
+        if result["llm_risk"]:
+            print("LLM RISK:", result["llm_risk"])

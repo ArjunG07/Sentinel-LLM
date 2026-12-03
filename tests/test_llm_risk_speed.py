@@ -10,16 +10,17 @@ tests = [
 ]
 
 
-for text in tests:
+if __name__ == "__main__":
+    for text in tests:
 
-    print("\n-----------------------------------")
-    print(f"REQUEST: {text}")
+        print("\n-----------------------------------")
+        print(f"REQUEST: {text}")
 
-    start = time.perf_counter()
+        start = time.perf_counter()
 
-    result = analyze_risk(text, "user")
+        result = analyze_risk(text, "user")
 
-    elapsed = (time.perf_counter() - start) * 1000
+        elapsed = (time.perf_counter() - start) * 1000
 
-    print(f"RESULT: {result}")
-    print(f"TIME: {elapsed:.2f} ms")
+        print(f"RESULT: {result}")
+        print(f"TIME: {elapsed:.2f} ms")
