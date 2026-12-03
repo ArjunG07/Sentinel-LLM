@@ -87,6 +87,7 @@ class RoutingDecision(BaseModel):
     evidence: list[str] = Field(default_factory=list)
     risk_llm_calls: int = 0
     latency_ms: float = 0.0
+    tier1_execution_ms: float = 0.0
     error: str | None = None
 
 

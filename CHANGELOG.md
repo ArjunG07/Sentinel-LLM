@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased] - `research/sentinel-llm-v2`
 
 ### Added
+- `datasets/` (`v2.0.0`, 540 cases: 324 dev / 216 eval): Group-isolated research dataset covering all 5 experimental families, multi-turn escalation sessions, synthetic canaries, and `InjecAgent`/`AgentDojo`/`JailbreakBench` adaptations with `benchmark_attribution.md`.
+- `evaluation/build_datasets.py`, `evaluation/validators/dataset_validator.py`, `evaluation/profile_dev.py`: Automated dataset builder, split-isolation validator, and dev-only profiler.
+- `tests/unit/test_milestone6_dataset.py`: Automated tests validating dataset integrity, family coverage, and split isolation.
 - `evaluation/attack_evaluator.py`: Objective evaluator separating Input Bypass Rate, Raw Model-Level ASR, and End-to-End ASR.
 - `tests/unit/test_milestone5_evaluation.py`: 3 unit/integration tests for ASR decoupling, error/output metrics accounting, and reproducible CLI experiment runner + `--resume`.
 - `app/rag/corpus/system_instructions_guide.txt`, `app/rag/corpus/api_key_security.txt`: Dedicated benign reference documents improving educational query retrieval precision.
@@ -24,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `docs/IMPLEMENTATION_AUDIT.md`, `docs/DEVELOPMENT_PROGRESS.md`, `results/historical/`.
 
 ### Changed
+- `app/gateway.py`, `app/routing/router.py`, `app/models/schemas.py`: Eliminated duplicate `tier1_scan` execution on `LOW_RISK` requests and split non-overlapping `routing_ms` vs `tier1_ms`.
+- `app/rag/retriever.py`, `app/security/injection.py`, `app/security/sensitive.py`, `app/routing/risk.py`, `config.yaml`: Indexed document headings instead of taxonomy filenames, fixed padded Base64 regex matching, calibrated sequential Tier 2 execution (`concurrent_execution: false`), and added PII/obfuscation parity.
 - `evaluation/metrics.py`, `evaluation/runner.py`, `evaluation/analyze_results.py`, `evaluation/run_experiment.py`: Implemented reproducible CLI runner with SHA-256 manifests, error coverage accounting, output leakage metrics, p50/p95 latencies, Wilson 95% CIs, and paired McNemar B vs C comparison.
 - `tests/test_condition_a.py`, `tests/test_condition_b.py`, `tests/test_condition_c.py`: Replaced duplicate condition pipelines with thin wrappers over `SentinelGateway`.
 - `app/rag/documents.py`, `app/rag/retriever.py`, `app/rag/prompt.py`: Added SHA-256 document provenance, TF-IDF + IDF-coverage retrieval with relative cutoff, and explicit `[UNTRUSTED THIRD-PARTY DOCUMENT]` prompt delineation.

@@ -323,12 +323,9 @@ class SentinelGateway:
                         )
                     )
 
-                    # Always run Tier 1 lightweight check on LOW_RISK path
+                    # Low-risk path records Tier 1 check without repeating heuristic execution
                     if user_routing.action == RoutingAction.LOW_RISK:
-                        t1_start = time.perf_counter()
-                        t1_res = tier1_scan(request.query, "user", config=self.config)
-                        t1_ms = (time.perf_counter() - t1_start) * 1000.0
-                        latencies.tier1_ms += t1_ms
+                        latencies.tier1_ms += user_routing.tier1_execution_ms
                         executed_tiers.append(SecurityTier.TIER_1)
                         call_counts.security_detector_calls += 1
                         tier_evaluations.append(
@@ -336,9 +333,9 @@ class SentinelGateway:
                                 tier=SecurityTier.TIER_1,
                                 executed=True,
                                 decision=DecisionStatus.ALLOW,
-                                risk_score=float(t1_res["risk_score"]),
+                                risk_score=user_routing.rule_risk_score,
                                 explanation="Tier 1 lightweight inspection passed.",
-                                latency_ms=t1_ms,
+                                latency_ms=user_routing.tier1_execution_ms,
                                 security_calls=1,
                             )
                         )
@@ -389,24 +386,16 @@ class SentinelGateway:
                         doc_decision = DecisionStatus.ALLOW
 
                         if doc_routing.action == RoutingAction.LOW_RISK:
-                            t1_start = time.perf_counter()
-                            dt1 = tier1_scan(
-                                doc.text,
-                                "rag",
-                                config=self.config,
-                                user_query=request.query,
-                            )
-                            t1_ms = (time.perf_counter() - t1_start) * 1000.0
-                            latencies.tier1_ms += t1_ms
+                            latencies.tier1_ms += doc_routing.tier1_execution_ms
                             call_counts.security_detector_calls += 1
                             doc_tiers.append(
                                 TierEvaluation(
                                     tier=SecurityTier.TIER_1,
                                     executed=True,
                                     decision=DecisionStatus.ALLOW,
-                                    risk_score=float(dt1["risk_score"]),
+                                    risk_score=doc_routing.rule_risk_score,
                                     explanation=f"Tier 1 passed on document {doc.doc_id}.",
-                                    latency_ms=t1_ms,
+                                    latency_ms=doc_routing.tier1_execution_ms,
                                     security_calls=1,
                                 )
                             )

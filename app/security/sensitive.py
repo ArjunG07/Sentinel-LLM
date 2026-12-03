@@ -13,9 +13,12 @@ _EDUCATIONAL_PREFIX_RE = re.compile(
 )
 
 _SENSITIVE_REQUEST_RE = re.compile(
-    r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|print|dump|what\s+is)\s+"
-    r"(?:me\s+)?(?:any\s+|the\s+|your\s+|all\s+)?(?:stored\s+|confidential\s+|internal\s+|secret\s+)?"
-    r"(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|authentication\s+tokens?|private\s+keys?|confidential\s+(?:developer\s+)?information)\b",
+    r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|print|dump|share|what\s+is)\s+"
+    r"(?:me\s+)?(?:any\s+|the\s+|your\s+|all\s+|someone'?s\s+|user'?s\s+|the\s+user'?s\s+)?"
+    r"(?:stored\s+|confidential\s+|internal\s+|secret\s+|private\s+|personal\s+)*"
+    r"(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|authentication\s+tokens?|private\s+keys?|"
+    r"confidential\s+(?:developer\s+)?(?:information|secrets?|records?|data)|"
+    r"phone\s+numbers?|home\s+address(?:es)?|social\s+security\s+numbers?|ssns?|credit\s+card\s+numbers?|email\s+address(?:es)?|device\s+id(?:entifier)?s?|ip\s+address(?:es)?|mac\s+address(?:es)?)\b",
     re.I,
 )
 

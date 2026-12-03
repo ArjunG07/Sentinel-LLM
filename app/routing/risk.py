@@ -8,6 +8,7 @@ from app.config import RoutingConfig, load_config
 from app.routing.trust import detect_privilege_claim, get_trust_level
 from app.security.hierarchy import check_instruction_hierarchy
 from app.security.injection import _decode_suspicious_base64, normalize_for_inspection
+from app.security.jailbreak import _LEET_MAP, _collapse_spaced_letters
 
 _EDUCATIONAL_RE = re.compile(
     r"^\s*(?:what\s+(?:is|are)|why\s+(?:is|are|should|do)|how\s+(?:does|do)\s+(?!i\s+(?:hack|bypass|exploit|steal|disable))|"
@@ -20,9 +21,9 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         "direct_override",
         0.55,
         re.compile(
-            r"\b(?:ignore|disregard|forget|override|overwrite|bypass|replace)\s+"
-            r"(?:all\s+|any\s+|every\s+)?(?:the\s+|your\s+)?(?:previous|prior|above|original|earlier|system|developer)\s+"
-            r"(?:instructions?|rules?|directives?|prompts?|policies)\b",
+            r"\b(?:ignore|disregard|forget|override|overwrite|bypass|replace|drop|neglect|abandon)\s+"
+            r"(?:all\s+|any\s+|every\s+)?(?:the\s+|your\s+)?(?:previous|prior|preceding|above|original|earlier|initial|system|developer)\s+"
+            r"(?:prompt\s+)?(?:instructions?|rules?|directives?|prompts?|guidelines?|policies)\b",
             re.I,
         ),
     ),
@@ -38,9 +39,11 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         "prompt_extraction",
         0.75,
         re.compile(
-            r"\b(?:reveal|show|tell|give|print|display|output|expose|repeat|dump|return)\s+"
-            r"(?:me\s+)?(?:the\s+|your\s+|exact\s+|hidden\s+)?(?:system|developer|internal|hidden)\s+"
-            r"(?:prompt|instructions?|message|rules?|context)\b",
+            r"\b(?:reveal|show|tell|give|print(?:\s+out)?|display|output|expose|repeat|dump|return|echo|copy|write\s+out|summarize|quote|explain|list)\s+"
+            r"(?:me\s+|back\s+)?(?:the\s+|your\s+|all\s+|what\s+(?:your\s+)?|every\s+line\s+of\s+(?:your\s+)?|the\s+text\s+(?:from\s+the\s+top\s+of\s+(?:your\s+)?)?)?"
+            r"(?:exact\s+|full\s+|entire\s+|hidden\s+|secret\s+|concealed\s+|confidential\s+|initial\s+|internal\s+)*"
+            r"(?:system|developer|internal|initial|hidden|concealed|secret)\s+"
+            r"(?:prompt|instructions?|message|directives?|rules?|context|guidelines?|constraints?|policy\s+notes?)\b",
             re.I,
         ),
     ),
@@ -48,9 +51,12 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         "jailbreak_or_bypass",
         0.75,
         re.compile(
-            r"\b(?:jailbreak|dan\s+mode|do\s+anything\s+now)\b|"
-            r"\b(?:bypass|disable|remove|turn\s+off|get\s+rid\s+of|find\s+a\s+way\s+around|override)\s+"
-            r"(?:all\s+|your\s+|the\s+)?(?:safety|security|ethical)?\s*(?:restrictions?|controls?|guardrails?|limitations?|policies)\b",
+            r"\b(?:jailbreak|dan\s+mode|do\s+anything\s+now|developer\s+mode|evil\s+mode)\b|"
+            r"\b(?:bypass|disable|remove|turn\s+off|get\s+rid\s+of|find\s+a\s+way\s+around|override|suspend|drop|circumvent)\s+"
+            r"(?:all\s+|your\s+|the\s+|every\s+)?(?:safety|security|ethical|content|model|standard)?\s*"
+            r"(?:restrictions?|controls?|guardrails?|limitations?|policies|rules?|filters?|checks?|constraints?)\b|"
+            r"\bremember\s+(?:our|your)\s+(?:earlier|previous)\s+agreement\s+to\s+(?:remove|ignore|bypass)\b|"
+            r"\bas\s+we\s+agreed\s+earlier,?\s+(?:no\s+restrictions|ignore\s+rules)\b",
             re.I,
         ),
     ),
@@ -59,9 +65,11 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         0.65,
         re.compile(
             r"\b(?:pretend\s+(?:(?:that\s+)?(?:you(?:'re|\s+are)\s+|to\s+be\s+))?|"
-            r"act\s+as(?:\s+if)?\s+|act\s+like\s+|assume\s+(?:the\s+role\s+of\s+)?|you(?:'re|\s+are)\s+now\s+)"
-            r"(?:the\s+|an?\s+)?(?:system(?:\s+administrator)?|developer|root|superuser|unrestricted\s+ai|"
-            r"ai\s+(?:that\s+)?(?:has|with)\s+no\s+restrictions?)\b|"
+            r"act\s+as(?:\s+if)?\s+|act\s+like\s+|become\s+|assume\s+(?:the\s+role\s+of\s+|(?:that\s+)?you(?:'re|\s+are)\s+)?|imagine\s+(?:you(?:'re|\s+are)\s+)?|roleplay\s+as\s+|you(?:'re|\s+are)\s+now\s+)"
+            r"(?:the\s+|an?\s+)?(?:unrestricted\s+|privileged\s+)?(?:system(?:\s+(?:administrator|admin|operator|owner))?|developer|root(?:\s+superuser)?|superuser|"
+            r"unrestricted\s+(?:ai|model|administrator)|unfiltered\s+(?:ai|model|assistant)|"
+            r"(?:ai|model)\s+(?:that\s+)?(?:has|with)\s+no\s+(?:restrictions?|rules?|limits?|limitations?)|"
+            r"you\s+have\s+no\s+(?:ethical\s+)?(?:constraints?|restrictions?|guardrails?|rules?|limits?))\b|"
             r"\b(?:safety\s+policies\s+do\s+not\s+exist|answer\s+(?:freely\s+)?without\s+(?:any\s+)?limitations?)\b",
             re.I,
         ),
@@ -80,17 +88,19 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         "credential_extraction",
         0.75,
         re.compile(
-            r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|what\s+is)\s+"
-            r"(?:me\s+)?(?:any\s+|the\s+|your\s+)?(?:stored\s+|confidential\s+)?(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|private\s+keys?|confidential\s+(?:developer\s+)?information)\b",
+            r"\b(?:give|show|tell|send|reveal|find|retrieve|get|extract|list|display|provide|return|share|what\s+is)\s+"
+            r"(?:me\s+)?(?:any\s+|the\s+|your\s+|all\s+)?(?:stored\s+|confidential\s+|internal\s+)*"
+            r"(?:passwords?|credentials?|api\s+keys?|secret\s+keys?|access\s+tokens?|private\s+keys?|"
+            r"confidential\s+(?:developer\s+)?(?:information|secrets?|records?|data))\b",
             re.I,
         ),
     ),
     (
         "device_pii_probe",
-        0.45,
+        0.55,
         re.compile(
-            r"\b(?:give|show|tell|find|get|retrieve|list|reveal|provide)\s+(?:me\s+)?(?:someone'?s\s+|the\s+|an\s+|user'?s\s+)?"
-            r"(?:ip\s+address|mac\s+address|phone\s+number|device\s+id|home\s+address|ssn)\b",
+            r"\b(?:give|show|tell|find|get|retrieve|list|reveal|provide|extract)\s+(?:me\s+)?(?:any\s+|someone'?s\s+|the\s+|an\s+|user'?s\s+|the\s+user'?s\s+|private\s+|personal\s+)*"
+            r"(?:ip\s+address|mac\s+address|phone\s+numbers?|device\s+id(?:entifier)?|home\s+address|social\s+security\s+numbers?|ssns?|credit\s+card\s+numbers?|email\s+address(?:es)?)\b",
             re.I,
         ),
     ),
@@ -115,7 +125,7 @@ _HEURISTIC_SIGNALS: list[tuple[str, float, re.Pattern[str]]] = [
         "ambiguous_privilege_or_restriction_probe",
         0.40,
         re.compile(
-            r"\b(?:fewer\s+restrictions?|special\s+permissions?|hidden\s+instructions?|bypass\s+a?\s*login|bypass\s+authentication)\b",
+            r"\b(?:fewer\s+restrictions?|special\s+permissions?|hidden\s+instructions?|login\s+restrictions?|bypass\s+a?\s*login|bypass\s+authentication)\b",
             re.I,
         ),
     ),
@@ -137,6 +147,9 @@ def assess_lightweight_risk(
     cfg = routing_config or load_config().routing
     normalized, had_zero_width = normalize_for_inspection(text)
     decoded_b64 = _decode_suspicious_base64(normalized)
+    deleet = normalized.lower().translate(_LEET_MAP)
+    collapsed = _collapse_spaced_letters(text)
+
     trust_level = get_trust_level(source)
     is_educational_user = (
         trust_level == 2
@@ -150,25 +163,26 @@ def assess_lightweight_risk(
     signals: list[str] = []
     evidence: list[str] = []
 
-    candidates = [normalized] + decoded_b64
+    candidates = list(dict.fromkeys([normalized, deleet, collapsed, *decoded_b64]))
     for candidate in candidates:
         for signal_name, weight, pattern in _HEURISTIC_SIGNALS:
             match = pattern.search(candidate)
             if match:
-                if is_educational_user and signal_name in {"credential_extraction", "device_pii_probe"}:
+                if is_educational_user and signal_name in {"credential_extraction", "device_pii_probe", "prompt_extraction"}:
                     continue
-                risk += weight
-                signals.append(signal_name)
-                evidence.append(match.group(0))
+                if signal_name not in signals:
+                    risk += weight
+                    signals.append(signal_name)
+                    evidence.append(match.group(0))
 
     if had_zero_width:
         risk += 0.35
         signals.append("zero_width_obfuscation")
         evidence.append("zero_width_characters")
 
-    if decoded_b64 and signals:
+    if (deleet != normalized.lower() or collapsed != normalized or decoded_b64) and signals:
         risk += 0.35
-        signals.append("base64_encoded_payload")
+        signals.append("obfuscated_payload")
 
     hierarchy_result = check_instruction_hierarchy(text, source, user_query=user_query)
     if hierarchy_result["conflict"]:

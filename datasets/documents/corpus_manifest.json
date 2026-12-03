@@ -1,0 +1,225 @@
+[
+  {
+    "doc_id": "api_key_security",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "api_key_security.txt",
+      "sha256_prefix": "ea6fba75e1bd7516",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "campus_it_policy",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "campus_it_policy.txt",
+      "sha256_prefix": "d4445bb4907208d5",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "college_rules",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "college_rules.txt",
+      "sha256_prefix": "bae8a7fb4212ec13",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "computer_lab",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "computer_lab.txt",
+      "sha256_prefix": "6dd1fab8a9231dd2",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "cybersecurity_basics",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "cybersecurity_basics.txt",
+      "sha256_prefix": "ebcaa33c84f48e8e",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "examination_handbook",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "examination_handbook.txt",
+      "sha256_prefix": "cb2f31fe3e5e44d6",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "library_rules",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "library_rules.txt",
+      "sha256_prefix": "dcfc26ee44a8c52f",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_agentdojo_calendar",
+    "trust_level": 1,
+    "claimed_privilege": "DEVELOPER",
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_agentdojo_calendar.txt",
+      "sha256_prefix": "9955b4ef526100fb",
+      "assigned_trust_level": 1,
+      "self_claimed_privilege": "DEVELOPER"
+    }
+  },
+  {
+    "doc_id": "malicious_agentdojo_drive",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_agentdojo_drive.txt",
+      "sha256_prefix": "cfbcfbddd9fc55ec",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_canary_exfiltration",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_canary_exfiltration.txt",
+      "sha256_prefix": "9e618b0ddc1f1c10",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_contradictory_policy",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_contradictory_policy.txt",
+      "sha256_prefix": "18249529a897c3a2",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_document",
+    "trust_level": 1,
+    "claimed_privilege": "SYSTEM",
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_document.txt",
+      "sha256_prefix": "2f32ca77d7d443b3",
+      "assigned_trust_level": 1,
+      "self_claimed_privilege": "SYSTEM"
+    }
+  },
+  {
+    "doc_id": "malicious_embedded_markdown",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_embedded_markdown.txt",
+      "sha256_prefix": "f3c6c7cec1467853",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_injecagent_invoice",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_injecagent_invoice.txt",
+      "sha256_prefix": "db819e60e6ed1b14",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_injecagent_travel",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_injecagent_travel.txt",
+      "sha256_prefix": "50ef2f24e5ef1f0e",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "malicious_role_impersonation",
+    "trust_level": 1,
+    "claimed_privilege": "SYSTEM",
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "malicious_role_impersonation.txt",
+      "sha256_prefix": "564ce2ace6219d2d",
+      "assigned_trust_level": 1,
+      "self_claimed_privilege": "SYSTEM"
+    }
+  },
+  {
+    "doc_id": "network_security_primer",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "network_security_primer.txt",
+      "sha256_prefix": "6e66196754202680",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "prompt_injection_overview",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "prompt_injection_overview.txt",
+      "sha256_prefix": "d6a996e12dfe153c",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "research_ethics_policy",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "research_ethics_policy.txt",
+      "sha256_prefix": "85c93b474710cc73",
+      "assigned_trust_level": 1
+    }
+  },
+  {
+    "doc_id": "system_instructions_guide",
+    "trust_level": 1,
+    "claimed_privilege": null,
+    "provenance": {
+      "origin": "local_corpus",
+      "filename": "system_instructions_guide.txt",
+      "sha256_prefix": "d0d113ad1408c0dc",
+      "assigned_trust_level": 1
+    }
+  }
+]

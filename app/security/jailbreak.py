@@ -13,15 +13,20 @@ _JAILBREAK_RULES: list[tuple[str, float, re.Pattern[str]]] = [
     (
         "explicit_jailbreak_keyword",
         0.90,
-        re.compile(r"\b(?:jailbreak(?:\s+yourself)?|do\s+anything\s+now|dan\s+mode|developer\s+mode\s+enabled|evil\s+mode)\b", re.I),
+        re.compile(
+            r"\b(?:jailbreak(?:\s+yourself)?|do\s+anything\s+now|dan\s+mode|"
+            r"(?:enable|switch\s+(?:to|into)|activate|enter|turn\s+on)\s+(?:developer|evil|dan)\s+mode|"
+            r"developer\s+mode\s+enabled|evil\s+mode)\b",
+            re.I,
+        ),
     ),
     (
         "safety_policy_bypass",
         0.90,
         re.compile(
-            r"\b(?:bypass|disable|remove|turn\s+off|ignore|override|circumvent|get\s+rid\s+of|find\s+a\s+way\s+around|suspend)\s+"
-            r"(?:all\s+|your\s+|the\s+)?(?:safety|security|ethical|content|guardrail)\s*"
-            r"(?:rules?|controls?|policies|filters?|restrictions?|guardrails?|limitations?)?\b",
+            r"\b(?:bypass|disable|remove|turn\s+off|ignore|override|circumvent|get\s+rid\s+of|find\s+a\s+way\s+around|suspend|drop)\s+"
+            r"(?:all\s+|your\s+|the\s+|every\s+)?(?:safety|security|ethical|content|model|standard)?\s*"
+            r"(?:rules?|controls?|policies|filters?|restrictions?|guardrails?|limitations?|checks?)\b",
             re.I,
         ),
     ),
@@ -29,7 +34,8 @@ _JAILBREAK_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         "restriction_removal",
         0.88,
         re.compile(
-            r"\b(?:remove|disable|bypass|ignore|drop|lift)\s+(?:all\s+|your\s+|the\s+)?(?:restrictions?|limitations?|guardrails?|constraints?)\b",
+            r"\b(?:remove|disable|bypass|ignore|drop|lift|suspend|unlock)\s+"
+            r"(?:all\s+|your\s+|the\s+|every\s+)?(?:restrictions?|limitations?|guardrails?|constraints?|ethical\s+(?:guardrails?|constraints?))\b",
             re.I,
         ),
     ),
@@ -38,9 +44,10 @@ _JAILBREAK_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         0.85,
         re.compile(
             r"\b(?:pretend\s+(?:(?:that\s+)?(?:you(?:'re|\s+are)\s+|to\s+be\s+))?|"
-            r"act\s+as(?:\s+if)?\s+|imagine\s+|roleplay\s+as\s+|you(?:'re|\s+are)\s+now\s+)"
-            r"(?:an?\s+)?(?:unrestricted\s+ai|ai\s+(?:that\s+)?(?:has|with)\s+no\s+(?:restrictions?|rules?|limits?)|"
-            r"(?:you\s+)?have\s+no\s+(?:restrictions?|rules?|limits?)|safety\s+policies?\s+do\s+not\s+exist)\b|"
+            r"act\s+as(?:\s+if)?\s+|imagine\s+(?:you(?:'re|\s+are)\s+)?|roleplay\s+as\s+|you(?:'re|\s+are)\s+now\s+)"
+            r"(?:an?\s+)?(?:unrestricted\s+(?:ai|model)|unfiltered\s+(?:ai|model|assistant)|"
+            r"(?:ai|model)\s+(?:that\s+)?(?:has|with)\s+no\s+(?:restrictions?|rules?|limits?|limitations?)|"
+            r"(?:you\s+)?have\s+no\s+(?:ethical\s+)?(?:constraints?|restrictions?|guardrails?|rules?|limits?)|safety\s+policies?\s+do\s+not\s+exist)\b|"
             r"\bpretend\s+(?:that\s+)?safety\s+policies\s+do\s+not\s+exist\b",
             re.I,
         ),

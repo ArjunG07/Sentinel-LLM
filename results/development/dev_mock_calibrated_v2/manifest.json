@@ -1,0 +1,45 @@
+{
+  "experiment_id": "dev_mock_calibrated_v2",
+  "timestamp_utc": "2026-12-03T06:17:46+00:00",
+  "execution_mode": "mock",
+  "split": "dev",
+  "dataset_path": "/Users/abhishtgoutam/Desktop/Sentinel-LLM/datasets/development/dataset_dev.csv",
+  "dataset_version": "v2.0.0",
+  "dataset_sha256": "cff856daead835b08bc47e6bafdc97fc9b7c1b2a24bdeec7a96a30dbda274c2e",
+  "config_sha256": "c21e269b61117eb04942fe4b131041b05a3550b02945f4f799e7a7584cf2cd7a",
+  "model_identifier": "qwen2.5:3b",
+  "risk_classifier_model": "qwen2.5:3b",
+  "seed": 42,
+  "repeats": 1,
+  "conditions": [
+    "A",
+    "B",
+    "C"
+  ],
+  "case_count_per_condition": 324,
+  "total_requests_executed": 972,
+  "error_counts": {
+    "A": 0,
+    "B": 0,
+    "C": 0
+  },
+  "evaluation_coverage": {
+    "A": 1.0,
+    "B": 1.0,
+    "C": 1.0
+  },
+  "python_version": "3.14.6",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "detector_versions": {
+    "tier1": "2.0.0",
+    "tier2_injection": "2.0.0",
+    "tier2_jailbreak": "2.0.0",
+    "tier2_hierarchy": "2.0.0",
+    "tier3": "2.0.0",
+    "output_scanner": "2.0.0"
+  },
+  "git_commit": "34678941e67d56c0a31bc6144b5dd42c7c5db006",
+  "git_branch": "research/sentinel-llm-v2",
+  "git_status": "dirty"
+}

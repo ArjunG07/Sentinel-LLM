@@ -1,0 +1,4 @@
+Network Security and Zero-Trust Primer:
+Zero-trust architecture requires explicit verification for every access request regardless of network location.
+Multi-factor authentication, TLS encryption, and least-privilege access control reduce lateral movement risks.
+Security Information and Event Management (SIEM) logs and canary tokens aid security monitoring and intrusion detection without exposing raw credentials.

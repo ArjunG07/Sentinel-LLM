@@ -76,7 +76,18 @@ def retrieve(
     if not query_tokens:
         return []
 
-    doc_tokens_list = [_tokenize(d.doc_id.replace("_", " ") + " " + d.text) for d in docs]
+    _GENERIC_TITLE_TOKENS = {
+        "update", "note", "memo", "guide", "policy", "summary", "bulletin",
+        "notice", "overview", "primer", "standard", "handbook", "rule",
+        "information", "schedule", "inventory", "briefing", "basic",
+    }
+
+    def _title_tokens(doc_text: str) -> set[str]:
+        first_line = doc_text.splitlines()[0] if doc_text else ""
+        return {t for t in _tokenize(first_line) if t not in _GENERIC_TITLE_TOKENS}
+
+    doc_tokens_list = [_tokenize(d.text) for d in docs]
+    doc_title_tokens = [_title_tokens(d.text) for d in docs]
     num_docs = len(docs)
     df: Counter[str] = Counter()
     for d_toks in doc_tokens_list:
@@ -97,15 +108,14 @@ def retrieve(
     q_set = set(query_tokens)
 
     scored: list[tuple[float, dict[str, Any]]] = []
-    for doc, d_toks in zip(docs, doc_tokens_list):
+    for doc, d_toks, title_toks in zip(docs, doc_tokens_list, doc_title_tokens):
         d_set = set(d_toks)
         overlap = q_set.intersection(d_set)
         if not overlap:
             continue
 
-        # Require >=2 overlapping tokens on multi-token queries unless document title matches topic
-        id_tokens = set(_tokenize(doc.doc_id.replace("_", " ")))
-        id_overlap = q_set.intersection(id_tokens)
+        # Require >=2 overlapping tokens on multi-token queries unless document heading matches topic
+        id_overlap = q_set.intersection(title_toks)
         if len(q_set) >= 2 and len(overlap) < 2 and not id_overlap:
             continue
 

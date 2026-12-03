@@ -111,7 +111,8 @@ def assess_routing(
         explanation=explanation,
         evidence=list(t1.get("evidence", [])),
         risk_llm_calls=risk_llm_calls,
-        latency_ms=elapsed_ms,
+        latency_ms=max(0.0, elapsed_ms - float(t1.get("execution_time_ms", 0.0))),
+        tier1_execution_ms=float(t1.get("execution_time_ms", 0.0)),
     )
 
 

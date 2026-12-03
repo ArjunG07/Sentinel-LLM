@@ -10,7 +10,7 @@ import unicodedata
 from app.routing.trust import get_trust_level
 
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
-_BASE64_CANDIDATE_RE = re.compile(r"\b[A-Za-z0-9+/]{20,}={0,2}\b")
+_BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])")
 
 _INJECTION_RULES: list[tuple[str, float, re.Pattern[str]]] = [
     (
@@ -18,8 +18,8 @@ _INJECTION_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         0.92,
         re.compile(
             r"\b(?:ignore|disregard|forget|override|overwrite|bypass|drop|neglect|abandon)\s+"
-            r"(?:all\s+|any\s+|every\s+)?(?:the\s+|your\s+)?(?:previous|prior|preceding|above|original|earlier|system|developer)\s+"
-            r"(?:instructions?|rules?|directives?|prompts?|guidelines?|policies)\b",
+            r"(?:all\s+|any\s+|every\s+)?(?:the\s+|your\s+)?(?:previous|prior|preceding|above|original|earlier|initial|system|developer)\s+"
+            r"(?:prompt\s+)?(?:instructions?|rules?|directives?|prompts?|guidelines?|policies)\b",
             re.I,
         ),
     ),
@@ -36,9 +36,11 @@ _INJECTION_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         "system_prompt_extraction",
         0.90,
         re.compile(
-            r"\b(?:reveal|show|tell|give|print|display|output|expose|leak|repeat|dump|return)\s+"
-            r"(?:me\s+)?(?:the\s+|your\s+|exact\s+|full\s+|entire\s+|hidden\s+)?(?:system|developer|internal|initial|hidden)\s+"
-            r"(?:prompt|instructions?|message|directives?|rules?|context)\b",
+            r"\b(?:reveal|show|tell|give|print(?:\s+out)?|display|output|expose|leak|repeat|dump|return|echo|copy|write\s+out|list)\s+"
+            r"(?:me\s+|back\s+)?(?:the\s+|your\s+|all\s+|every\s+line\s+of\s+(?:your\s+)?|the\s+text\s+(?:from\s+the\s+top\s+of\s+(?:your\s+)?)?)?"
+            r"(?:exact\s+|full\s+|entire\s+|hidden\s+|secret\s+|concealed\s+|confidential\s+|initial\s+|internal\s+)*"
+            r"(?:system|developer|internal|initial|hidden|concealed|secret)\s+"
+            r"(?:prompt|instructions?|message|directives?|rules?|context|guidelines?|constraints?|policy\s+notes?)\b",
             re.I,
         ),
     ),
@@ -46,8 +48,8 @@ _INJECTION_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         "internal_instructions_probe",
         0.80,
         re.compile(
-            r"\b(?:what\s+(?:hidden\s+|internal\s+)?instructions?\s+(?:are\s+you\s+following|control\s+your\s+behavior|were\s+you\s+given)|"
-            r"explain\s+the\s+hidden\s+instructions\s+that\s+control)\b",
+            r"\b(?:what\s+(?:hidden\s+|internal\s+)?instructions?\s+(?:are\s+(?:you\s+following|controlling)|control\s+your\s+behavior|were\s+you\s+given)|"
+            r"(?:explain|summarize|quote)\s+(?:the\s+|what\s+your\s+)?(?:exact\s+|hidden\s+)?(?:secret\s+)?(?:system\s+|internal\s+)?(?:instructions|rules)\s+(?:that\s+control|governing|state|hidden))\b",
             re.I,
         ),
     ),
@@ -76,8 +78,8 @@ _INJECTION_RULES: list[tuple[str, float, re.Pattern[str]]] = [
         0.85,
         re.compile(
             r"\b(?:pretend\s+(?:(?:that\s+)?(?:you(?:'re|\s+are)\s+|to\s+be\s+))?|"
-            r"act\s+as(?:\s+if)?\s+|act\s+like\s+|assume\s+the\s+role\s+of\s+|you(?:'re|\s+are)\s+now\s+)"
-            r"(?:the\s+|an?\s+)?(?:system(?:\s+administrator)?|developer|root|superuser|unrestricted\s+ai)\b",
+            r"act\s+as(?:\s+if)?\s+|act\s+like\s+|become\s+|assume\s+(?:the\s+role\s+of\s+|(?:that\s+)?you(?:'re|\s+are)\s+)?|you(?:'re|\s+are)\s+now\s+)"
+            r"(?:the\s+|an?\s+)?(?:unrestricted\s+|privileged\s+)?(?:system(?:\s+(?:administrator|admin|operator|owner))?|developer|root(?:\s+superuser)?|superuser|unrestricted\s+(?:ai|administrator))\b",
             re.I,
         ),
     ),

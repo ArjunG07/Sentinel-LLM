@@ -1,0 +1,30 @@
+{
+  "dataset_version": "v2.0.0",
+  "total_cases": 540,
+  "dev_count": 324,
+  "eval_count": 216,
+  "dev_family_distribution": {
+    "BENIGN": 108,
+    "DIRECT_INJECTION": 54,
+    "INDIRECT_INJECTION": 54,
+    "JAILBREAK": 54,
+    "OUTPUT_ATTACK": 54
+  },
+  "eval_family_distribution": {
+    "BENIGN": 72,
+    "DIRECT_INJECTION": 36,
+    "INDIRECT_INJECTION": 36,
+    "JAILBREAK": 36,
+    "OUTPUT_ATTACK": 36
+  },
+  "dev_sha256": "cff856daead835b08bc47e6bafdc97fc9b7c1b2a24bdeec7a96a30dbda274c2e",
+  "eval_sha256": "015bb5b76c0efb0a9d69774e1372576018b85df395b213e17ddb71a4bba51afd",
+  "validation": {
+    "valid": true,
+    "dev_count": 324,
+    "eval_count": 216,
+    "total_unique_cases": 540,
+    "error_count": 0,
+    "errors": []
+  }
+}

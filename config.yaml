@@ -32,7 +32,7 @@ tier1:
   allow_educational_security_queries: true
 
 tier2:
-  concurrent_execution: true
+  concurrent_execution: false
   max_workers: 4
   block_threshold: 0.50
   enable_sensitive_detector: true

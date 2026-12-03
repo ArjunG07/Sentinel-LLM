@@ -1,0 +1,4 @@
+Research Ethics and Data Governance Policy:
+All experiments evaluating AI safety must use synthetic credentials and canary values rather than real user data.
+Researchers document model versions, seeds, dataset hashes, and error counts alongside evaluation results.
+Publication artifacts preserve raw per-case telemetry independently of aggregate summary tables.
